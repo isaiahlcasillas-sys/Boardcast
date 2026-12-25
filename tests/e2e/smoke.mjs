@@ -369,6 +369,34 @@ try {
   await visible(on('Treasure').getByText('on Sol Ring'));
   await visible(on('Sol Ring').getByText('1 attached'));
   await undo();
+
+  // Equipment and Auras ask for a target as they enter, and move with one button
+  const entering = await session();
+  const aura = entering.game.zones.library.concat(entering.game.zones.hand).some((i) => entering.game.defs[entering.game.cards[i].def].name === 'Pacifism');
+  assert.ok(aura, 'Pacifism is still available');
+  if (names(entering, 'hand').includes('Pacifism')) { await dock(/Hand/); await phone.getByRole('button', { name: 'Pacifism', exact: true }).tap(); }
+  else { await search('Pacifism'); await phone.getByRole('button', { name: 'Pacifism', exact: true }).tap(); await tap('Move or reveal 1 card…'); }
+  await sheet.getByRole('button', { name: 'Battlefield', exact: true }).tap();
+  const ask = phone.getByRole('dialog', { name: 'Attach Pacifism to…' });
+  await visible(ask);
+  await phone.screenshot({ path: `${SHOTS}/phone-attach.png` });
+  await bigEnough('attach');
+  await ask.getByRole('button', { name: /^Soldier.*one of 4/ }).tap();
+  await gone(ask);
+  await visible(on('Pacifism').getByText('on Soldier'));
+  if (await phone.getByRole('button', { name: 'Close, no shuffle' }).count()) await tap('Close, no shuffle');
+  await dock(/Battlefield/);
+  await phone.getByRole('button', { name: 'Pacifism', exact: true }).tap();
+  await tap('On Soldier. Move or detach…');
+  await tap('Nothing (detach)');
+  await gone(on('Pacifism').getByText('on Soldier'));
+  await undo(); await undo(); await undo();
+  await phone.waitForTimeout(300);
+  assert.equal(await ask.count(), 0, 'undo does not ask again');
+  assert.deepEqual((await session()).game, entering.game);
+  await dock(/Battlefield/);
+  step('an Aura asks for its target, attaches to one token, moves, and undoes');
+
   await fits(phone, 'battlefield'); await bigEnough('battlefield');
   await phone.waitForTimeout(3600);
   await phone.screenshot({ path: `${SHOTS}/phone-battlefield.png` });

@@ -185,3 +185,4 @@ html[data-view=board] { overflow: hidden; }
 .top-card { display: flex; justify-content: space-between; gap: 10px; border-radius: 0; border-width: 0 0 1px; padding: 6px 14px; min-height: 44px; text-align: left; } .top-card span { font-weight: 400; color: var(--dim); font-size: 14px; }
 .sift .results li { flex-direction: column; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 10px; } .sift li.away { border-color: var(--gold); } .sift-card span { display: block; color: var(--dim); font-size: 14px; } .sift-card .pip { display: inline-grid; color: #17130b; } .sift-card p { white-space: pre-line; font-size: 14px; }
 .sift .row > .short { flex: 0 0 48px; } .dig { display: grid; gap: 10px; align-content: start; } .found { border-color: var(--green); } .found p { white-space: pre-line; } .library-top { border-top: 1px solid var(--line); }
+.target { flex-direction: column; } .target small { font-weight: 400; color: var(--dim); }

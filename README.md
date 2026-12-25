@@ -109,6 +109,7 @@ Don't use a Private Browsing tab on the phone: the game is stored in Safari and 
 - **Full screen:** the iPad's bottom bar has a **Full screen** button where the browser supports it.
 - **Ordering:** cards selected for the library go in the order you tap them, with number 1 nearest the top.
 - **Commander tax** goes up when you cast from the command zone. Fix a miscount by tapping your life total.
+- **Equipment and Auras:** the phone asks what to attach them to as they enter the battlefield. To move or detach one later, tap it under **Battlefield**.
 - **Eriette:** use **+ Token → Opponent's card I control** to show a permanent you took, then attach your Aura to it. Or leave a public note such as "on Alex's Sol Ring".
 - Planeswalkers enter with their printed loyalty. Nothing else is automatic.
 

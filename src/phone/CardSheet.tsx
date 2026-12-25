@@ -1,12 +1,13 @@
 import { useState } from 'react';
 import {
-  addCounters, attach, cast, createCopies, faceOf, isLand, isPermanent, move, reorderBottom, reorderTop, setFaceDown, setNote, setTapped,
+  addCounters, cast, createCopies, faceOf, isAttachable, isLand, isPermanent, move, reorderBottom, reorderTop, setFaceDown, setNote, setTapped,
   shuffleLibrary, taxFor, transform, usualZone, zoneOf,
 } from '../game/engine.ts';
 import { displayName } from '../game/project.ts';
 import type { Destination, Game, Zone } from '../game/types.ts';
 import { CardArt, RulesText } from '../ui/CardArt.tsx';
 import { Sheet, Stepper, Toggle } from '../ui/Sheet.tsx';
+import { AttachSheet } from './Attach.tsx';
 import { store, useStore } from './store.ts';
 
 interface Action { label: string; verb: string; run: (g: Game, iids: string[]) => void; main?: boolean }
@@ -59,6 +60,7 @@ export function CardSheet({ iids: all, pile = false, order, fromBottom = false, 
   const what = n === 1 ? f.name : `${n} cards`;
   const single = n === 1;
   const inPlay = zone === 'battlefield';
+  const attachable = iids.every((i) => isAttachable(g, i));
 
   const commit = (a: Action) => {
     store.act(a.verb, (d) => {
@@ -107,17 +109,7 @@ export function CardSheet({ iids: all, pile = false, order, fromBottom = false, 
       </Sheet>
     );
   }
-  if (panel === 'attach') {
-    const targets = g.zones.battlefield.filter((i) => !iids.includes(i));
-    return (
-      <Sheet title={`Attach ${what} to…`} onClose={onClose}>
-        <p className="hint">For a card you don’t control, go back and use the public note, such as “on Alex’s Sol Ring”.</p>
-        <button onClick={() => act(`detach ${what}`, (d) => attach(d, iids, ''))}>Nothing (detach)</button>
-        {targets.map((t) => <button key={t} onClick={() => act(`attach ${what}`, (d) => attach(d, iids, t))}>{displayName(g, t)}{g.cards[t].note && ` (${g.cards[t].note})`}</button>)}
-        <button onClick={() => setPanel(null)}>Back</button>
-      </Sheet>
-    );
-  }
+  if (panel === 'attach') return <AttachSheet iids={iids} onClose={onClose} onBack={() => setPanel(null)} onDone={() => onDone()} />;
   if (panel === 'counters') {
     const names = [...new Set(['+1/+1', '-1/-1', 'loyalty', 'charge', ...iids.flatMap((i) => Object.keys(g.cards[i].counters))])];
     return (
@@ -147,6 +139,7 @@ export function CardSheet({ iids: all, pile = false, order, fromBottom = false, 
           <button onClick={() => setPanel('counters')}>Counters</button>
         </div>
       )}
+      {inPlay && attachable && <button className="primary" onClick={() => setPanel('attach')}>{single && c.attachedTo ? `On ${displayName(g, c.attachedTo)}. Move or detach…` : 'Attach to…'}</button>}
       {main.map((a, i) => <button key={a.label} className={i === 0 ? 'primary' : ''} onClick={() => press(a)}>{a.label}</button>)}
       {inPlay && single && def.faces.length > 1 && <button onClick={() => act(`transform ${what}`, (d) => transform(d, iids))}>{def.flipLayout ? 'Flip' : 'Transform'} to {def.faces[1 - c.face].name}</button>}
       {canReveal && <button onClick={() => { store.reveal(iids); store.toast(`Showing ${what} to everyone`); onDone(); }}>Reveal {single ? '' : `${n} cards `}on iPad</button>}
@@ -172,7 +165,7 @@ export function CardSheet({ iids: all, pile = false, order, fromBottom = false, 
       {(inPlay || zone === 'pending') && (
         <>
           <h3>More</h3>
-          {inPlay && <button onClick={() => setPanel('attach')}>Attach to…</button>}
+          {inPlay && !attachable && <button onClick={() => setPanel('attach')}>Attach to…</button>}
           {single && !c.faceDown && (
             <>
               <Stepper label="Copies" value={copies} min={1} max={50} onChange={setCopies} />

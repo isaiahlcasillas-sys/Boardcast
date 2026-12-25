@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import * as e from '../src/game/engine.ts';
 import { shuffled } from '../src/game/random.ts';
+import { asksForTarget } from '../src/phone/Attach.tsx';
 import { deck, find, game } from './helpers.ts';
 
 describe('setup and mulligans', () => {
@@ -100,6 +101,28 @@ describe('moving cards', () => {
     const g = game();
     e.draw(g, 500);
     expect([g.zones.library.length, g.zones.hand.length]).toEqual([0, 34]);
+  });
+});
+
+describe('attaching', () => {
+  it('knows which face-up cards attach, and lets the target leave', () => {
+    const g = game();
+    const [aura, ring] = [find(g, 'Pacifism'), find(g, 'Sol Ring')];
+    e.move(g, [aura, ring], { zone: 'battlefield' });
+    expect([e.isAttachable(g, aura), e.isAttachable(g, ring)]).toEqual([true, false]);
+    g.defs[g.cards[ring].def].faces[0].typeLine = 'Artifact — Equipment';
+    expect(e.isAttachable(g, ring)).toBe(true);
+    // An Aura may go on the artifact, but Equipment waits for a creature.
+    expect([asksForTarget(g, aura), asksForTarget(g, ring)]).toEqual([true, false]);
+    const creature = find(g, 'Eriette');
+    e.move(g, [creature], { zone: 'battlefield' });
+    expect(asksForTarget(g, ring)).toBe(true);
+    e.attach(g, [ring], creature);
+    expect(asksForTarget(g, ring)).toBe(false);
+    e.move(g, [creature], { zone: 'graveyard' });
+    expect([g.cards[ring].attachedTo, g.zones.battlefield.includes(ring)]).toEqual(['', true]);
+    e.setFaceDown(g, [aura], true);
+    expect(e.isAttachable(g, aura)).toBe(false);
   });
 });
 

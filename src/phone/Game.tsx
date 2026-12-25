@@ -3,6 +3,7 @@ import { cast, draw, groupCards, isLand, faceOf, move, setTapped, taxFor, usualZ
 import { displayName } from '../game/project.ts';
 import type { Zone } from '../game/types.ts';
 import { CardArt } from '../ui/CardArt.tsx';
+import { AttachOnEntry } from './Attach.tsx';
 import { CardSheet } from './CardSheet.tsx';
 import { Dig, Look, Search, Sift, startDig, type DigResult } from './Library.tsx';
 import { Opening } from './Opening.tsx';
@@ -149,6 +150,7 @@ export function Game() {
       {overlay?.is === 'sift' && <Sift iids={overlay.iids} kind={overlay.kind} onClose={() => setOverlay(null)} />}
       {overlay?.is === 'dig' && <Dig dig={overlay.dig} onClose={() => setOverlay(null)} />}
       {sheets}
+      <AttachOnEntry />
     </div>
   );
 }

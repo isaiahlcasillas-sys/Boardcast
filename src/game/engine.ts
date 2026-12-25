@@ -14,6 +14,8 @@ export const faceOf = (g: Game, iid: string): Face => {
   return def.faces[g.cards[iid].face] ?? def.faces[0];
 };
 export const isLand = (f: Face) => /\bLand\b/.test(f.typeLine);
+/** A face-up card that goes on another permanent. */
+export const isAttachable = (g: Game, iid: string) => !g.cards[iid].faceDown && /\b(Equipment|Aura|Fortification)\b/.test(faceOf(g, iid).typeLine);
 export const isPermanent = (f: Face) => PERMANENT.test(f.typeLine);
 export const zoneOf = (g: Game, iid: string): Zone =>
   (Object.keys(g.zones) as Zone[]).find((z) => g.zones[z].includes(iid))!;

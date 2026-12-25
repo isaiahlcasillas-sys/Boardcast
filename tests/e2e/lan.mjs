@@ -106,6 +106,7 @@ try {
   await phone.getByRole('dialog').getByRole('button', { name: 'Battlefield', exact: true }).tap();
   await phone.getByRole('button', { name: /^Confirm: Battlefield/ }).tap();
   await visible(board.getByText('2 hand'));
+  await tap('Not now'); // one answer covers every Aura that entered together
   await phone.getByLabel('Zones').getByRole('button', { name: /Command/ }).tap();
   await tap('Cast Eriette, the Beguiler');
   await visible(board.locator('.pending .btile'));
