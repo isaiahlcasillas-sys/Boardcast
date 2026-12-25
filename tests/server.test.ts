@@ -111,6 +111,11 @@ it('restores the same pairing after the server restarts, and the open board reco
   state.snapshot = { ...state.snapshot, revision: 2, life: 33 };
   sync.kick();
   await until(() => views.at(-1)?.snapshot?.life === 33);
+  expect(views.at(-1)!.quiet).toBe(true);
+  state.snapshot = { ...state.snapshot, revision: 3, life: 32 };
+  sync.kick();
+  await until(() => views.at(-1)?.snapshot?.life === 32);
+  expect(views.at(-1)!.quiet).toBe(false);
   expect(state.seen).toContain('restoring');
   expect(state.pairing).toEqual(pairing);
   board.stop(); sync.stop();

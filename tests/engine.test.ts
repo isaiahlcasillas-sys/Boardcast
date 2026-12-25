@@ -91,6 +91,8 @@ describe('moving cards', () => {
     const [ring, spell, pw] = ['Sol Ring', 'Counterspell', 'Elspeth'].map((n) => find(g, n));
     e.cast(g, [ring, spell, pw]);
     expect([ring, spell, pw].map((i) => e.usualZone(g, i))).toEqual(['battlefield', 'graveyard', 'battlefield']);
+    e.move(g, [spell], { zone: e.usualZone(g, spell) });
+    expect([g.zones.graveyard, g.zones.battlefield]).toEqual([[spell], []]);
     e.move(g, [pw], { zone: 'battlefield' });
     expect(g.cards[pw].counters).toEqual({ loyalty: 4 });
   });

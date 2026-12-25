@@ -118,9 +118,12 @@ html[data-view=board] { overflow: hidden; }
 .btitle { height: calc(var(--w) * .27); width: 100%; display: flex; align-items: center; justify-content: center; gap: 4px; font-size: clamp(12px, calc(var(--w) * .112), 25px); font-weight: 800; line-height: 1.05; overflow: hidden; overflow-wrap: anywhere; } .btitle em { font-style: normal; color: var(--gold); font-size: 1.3em; }
 .bart { width: 100%; display: block; } .bart .art-text { font-size: calc(var(--w) * .066); }
 .btile.tapped .art { transform: rotate(90deg) scale(.714); filter: brightness(.72); }
-.btile.commander .art { box-shadow: 0 0 0 4px var(--gold); }
-.btile .badges { position: absolute; left: 4px; right: 4px; bottom: 6px; } .btile .badges em { font-size: clamp(12px, calc(var(--w) * .085), 18px); } .badges .new { background: var(--blue) !important; color: #001a28 !important; } .badges .tap { background: var(--red); color: #2a0500; }
-.fresh .art { box-shadow: 0 0 0 5px var(--blue), 0 0 24px 4px var(--blue) !important; } .pile.fresh, .land.fresh { border-color: var(--blue); box-shadow: 0 0 0 2px var(--blue); }
+.btile.commander .art { box-shadow: 0 0 0 2px var(--text); }
+.pending .btile .art { box-shadow: 0 0 0 5px var(--gold); }
+.btile .badges { position: absolute; left: 4px; right: 4px; bottom: 6px; } .btile .badges em { font-size: clamp(12px, calc(var(--w) * .085), 18px); } .badges .tap { background: var(--red); color: #2a0500; }
+/* A short cue that fades to the card's normal look. The pending spell is the only lasting highlight. */
+@keyframes arrive { 0%, 40% { box-shadow: 0 0 0 4px var(--blue); } }
+.btile.fresh .art, .pile.fresh, .land.fresh { animation: arrive 3s ease-out; }
 .lands { display: flex; flex-wrap: wrap; gap: 8px; padding: 8px 10px; background: var(--panel); border-top: 1px solid var(--line); max-height: 34%; overflow-y: auto; }
 .land { min-height: 74px; padding: 5px 12px 5px 6px; gap: 10px; justify-content: flex-start; text-align: left; } .land-art { width: 45px; height: 63px; display: block; } .land.tapped .art { transform: rotate(90deg) scale(.95); filter: brightness(.75); } .land.tapped .land-art { margin: 0 9px; } .land-art .art-text { font-size: 6px; }
 .land-name { display: flex; flex-direction: column; max-width: 190px; line-height: 1.15; } .land-name b { font-size: 18px; } .land-name small { color: var(--gold); font-size: 14px; }

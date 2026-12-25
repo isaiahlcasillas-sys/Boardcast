@@ -1,7 +1,10 @@
 import type { BoardResponse, PublicSnapshot } from '../../shared/snapshot.ts';
 
 export type BoardStatus = 'connecting' | 'live' | 'reconnecting' | 'waiting' | 'invalid';
-export interface BoardView { snapshot: PublicSnapshot | null; status: BoardStatus; phoneAgeMs: number }
+export interface BoardView { snapshot: PublicSnapshot | null; status: BoardStatus; phoneAgeMs: number;
+  /** The latest snapshot arrived on joining or after a gap, so nothing in it counts as just played. */
+  quiet: boolean;
+}
 
 export const POLL_MS = 1000;
 export const STALE_MS = 4000;
@@ -14,7 +17,7 @@ export function parseLink(hash: string) {
 
 /** Read-only: one GET at a time, so an old reply can never land on top of a newer one. */
 export class Poller {
-  view: BoardView = { snapshot: null, status: 'connecting', phoneAgeMs: 0 };
+  view: BoardView = { snapshot: null, status: 'connecting', phoneAgeMs: 0, quiet: true };
   private timer: ReturnType<typeof setTimeout> | undefined;
   private request: AbortController | null = null;
   private lastOk = Date.now();
@@ -45,9 +48,10 @@ export class Poller {
       else if (!res.ok) throw new Error('unavailable');
       else {
         const r = json as BoardResponse;
+        const quiet = this.view.status !== 'live' || Date.now() - this.lastOk > STALE_MS;
         this.lastOk = Date.now();
         // No snapshot yet after a restart: keep showing the last board until the phone republishes.
-        if (r.snapshot) this.emit({ snapshot: r.snapshot, status: 'live', phoneAgeMs: r.phoneAgeMs });
+        if (r.snapshot) this.emit({ snapshot: r.snapshot, status: 'live', phoneAgeMs: r.phoneAgeMs, quiet });
         else this.emit({ status: r.revision > 0 ? 'live' : 'waiting', phoneAgeMs: r.phoneAgeMs });
       }
     } catch {

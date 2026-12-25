@@ -3,13 +3,14 @@ import type { PublicCard, PublicSnapshot } from '../../shared/snapshot.ts';
 import { CardArt, CardBack, RulesText } from '../ui/CardArt.tsx';
 import { parseLink, Poller, type BoardStatus, type BoardView } from './poll.ts';
 
-const NEW_MS = 15_000;
+/** Matches the length of the "arrive" animation. */
+const NEW_MS = 3000;
 const nameOf = (c: PublicCard) => (c.hidden ? c.label : c.name);
 const everyCard = (s: PublicSnapshot) => [...s.battlefield, ...s.pending, ...s.command, ...s.graveyard, ...s.exile, ...s.reveals.map((r) => r.card)];
 
 export function Board() {
   const link = useMemo(() => parseLink(location.hash), []);
-  const [view, setView] = useState<BoardView>({ snapshot: null, status: 'connecting', phoneAgeMs: 0 });
+  const [view, setView] = useState<BoardView>({ snapshot: null, status: 'connecting', phoneAgeMs: 0, quiet: true });
   const [enlarged, setEnlarged] = useState('');
   const [pile, setPile] = useState<'graveyard' | 'exile' | null>(null);
   const [revealHidden, setRevealHidden] = useState('');
@@ -44,7 +45,7 @@ export function Board() {
   }, [link]);
 
   const s = view.snapshot;
-  const fresh = useFresh(s);
+  const fresh = useFresh(s, view.quiet);
 
   if (!link) return <main className="notice"><h1>Board link needed</h1><p>On the phone, tap the sync status and choose “Copy board link”. Open that full link here.</p></main>;
   if (!s) {
@@ -90,8 +91,8 @@ export function Board() {
         <aside className={s.pending.length || s.command.length ? '' : 'slim'}>
           {s.pending.length > 0 && <section className="pending"><h2>Pending {s.pending.length > 1 ? `spells (${s.pending.length})` : 'spell'}</h2><Fit items={s.pending} max={210}>{tile}</Fit></section>}
           <section className="command">
-            <h2>Command zone</h2>
-            {s.commanders.map((c, i) => <p key={i} className="tax"><b>{c.name}</b><span>Cast {c.casts}×, tax +{c.tax}</span></p>)}
+            <h2>{s.commanders.length > 1 ? 'Commanders' : 'Commander'}</h2>
+            {s.commanders.map((c, i) => <p key={i} className="tax"><b>{c.name}</b><span>{[whereIs(s, c.name), `Next cast +${c.tax}`].filter(Boolean).join(' · ')}</span></p>)}
             {s.command.length > 0 && <Fit items={s.command} max={210}>{tile}</Fit>}
           </section>
         </aside>
@@ -132,6 +133,13 @@ export function Board() {
   );
 }
 
+/** Only from public cards: a commander in the hand or library, or face-down, has no stated location. */
+function whereIs(s: PublicSnapshot, name: string): string {
+  const has = (cards: PublicCard[]) => cards.some((c) => !c.hidden && c.tag === 'commander' && (c.name === name || c.otherFace?.name === name));
+  return has(s.pending) ? 'On the stack' : has(s.battlefield) ? 'On the battlefield' : has(s.command) ? 'In the command zone'
+    : has(s.graveyard) ? 'In the graveyard' : has(s.exile) ? 'In exile' : '';
+}
+
 function Status({ status, phoneAgeMs }: { status: BoardStatus; phoneAgeMs: number }) {
   const text = status === 'reconnecting' ? 'Reconnecting' : status === 'waiting' ? 'Reconnecting: waiting for the phone' : status === 'invalid' ? 'Link replaced' : phoneAgeMs > 30_000 ? `Phone last seen ${phoneAgeMs < 120_000 ? `${Math.round(phoneAgeMs / 1000)}s` : `${Math.round(phoneAgeMs / 60_000)} min`} ago` : 'Live';
   return <div className={`board-status ${text === 'Live' ? 'live' : status === 'live' ? 'quiet' : 'bad'}`} role="status">{text}</div>;
@@ -150,7 +158,7 @@ function arrange(cards: PublicCard[]): PublicCard[] {
 }
 
 /** IDs that entered since this page last looked. Uses the phone's timestamps only against each other. */
-function useFresh(s: PublicSnapshot | null): Set<string> {
+function useFresh(s: PublicSnapshot | null, quiet: boolean): Set<string> {
   const newest = useRef<number | null>(null);
   const [until, setUntil] = useState(new Map<string, number>());
   useEffect(() => {
@@ -160,9 +168,10 @@ function useFresh(s: PublicSnapshot | null): Set<string> {
     const since = newest.current;
     newest.current = max;
     if (since === null) return;
+    if (quiet) return setUntil(new Map());
     const added = all.filter((c) => c.entered > since);
     if (added.length) setUntil((old) => new Map([...old, ...added.map((c) => [c.id, Date.now() + NEW_MS] as const)]));
-  }, [s]);
+  }, [s, quiet]);
   useEffect(() => {
     if (!until.size) return;
     const t = setTimeout(() => setUntil((old) => new Map([...old].filter(([, end]) => end > Date.now()))), Math.max(100, Math.min(...until.values()) - Date.now() + 50));
@@ -205,7 +214,6 @@ function Tile({ card: c, fresh, on, attached, onOpen }: { card: PublicCard; fres
       <span className="btitle">{nameOf(c)}{!c.hidden && c.count > 1 && <em>×{c.count}</em>}</span>
       <span className="bart">{c.hidden ? <CardBack label="Face-down" /> : <CardArt face={c} flipped={c.flipped} />}</span>
       <span className="badges">
-        {fresh && <em className="new">New</em>}
         {c.tapped && <em className="tap">Tapped</em>}
         {c.counters.map((k) => <em key={k.name} className="counter">{k.name} ×{k.n}</em>)}
         {!c.hidden && c.tag && c.tag !== 'borrowed' && c.tag !== 'commander' && <em>{c.tag}</em>}

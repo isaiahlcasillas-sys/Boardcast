@@ -51,19 +51,66 @@ try {
   await board.goto(link);
   await visible(board.getByText('7 hand'));
 
-  // Everything onto the battlefield at once
-  await phone.getByLabel('Zones').getByRole('button', { name: /Library/ }).tap();
+  // Normal play: spells leave the pending panel and land in the right zone
+  const sheet = phone.getByRole('dialog').last();
+  const dock = (name) => phone.getByLabel('Main actions').getByRole('button', { name }).tap();
+  const zones = (name) => phone.getByLabel('Zones').getByRole('button', { name }).tap();
+  const take = async (name, to) => {
+    await phone.getByRole('dialog').getByRole('button', { name, exact: true }).tap();
+    await tap('Move or reveal 1 card…');
+    await sheet.getByRole('button', { name: to, exact: true }).tap();
+  };
+  const castFromHand = async (name) => {
+    await dock(/Hand/);
+    if (!await phone.getByRole('button', { name: `Cast ${name}`, exact: true }).count()) {
+      await dock(/Search/);
+      await take(name, 'Hand');
+      await tap('Close, no shuffle');
+    }
+    await tap(`Cast ${name}`);
+    await visible(board.locator(`.pending [data-card="${name}"]`));
+  };
+  const spells = ['Cultivate', 'Swords to Plowshares', 'Counterspell'];
+  for (const [i, name] of spells.entries()) {
+    await castFromHand(name);
+    if (name === 'Cultivate') { // search while it is still resolving
+      await dock(/Search/);
+      await take('Forest', 'Battlefield, tapped');
+      await take('Forest', 'Hand');
+      await tap('Shuffle and close');
+      await visible(board.locator('.lands [data-card="Forest"][data-tapped=true]'));
+      await board.screenshot({ path: 'test-artifacts/board-cultivate.png' });
+    }
+    await zones(/Pending/);
+    await tap(`Resolve ${name}`);
+    await visible(board.getByRole('button', { name: `Graveyard, ${i + 1} card${i ? 's' : ''}` }));
+    assert.equal(await board.locator('.pending').count(), 0, `${name} leaves the pending panel`);
+    assert.equal(await board.locator(`main [data-card="${name}"]`).count(), 0, `${name} is not on the battlefield`);
+    assert.equal(await board.locator('.lands [data-card="Forest"][data-tapped=true]').count(), 1);
+  }
+  await board.getByRole('button', { name: 'Graveyard, 3 cards' }).tap();
+  assert.deepEqual(await board.locator('.modal .btile').evaluateAll((x) => x.map((t) => t.dataset.card)), [...spells].reverse());
+  await board.getByRole('button', { name: 'Close', exact: true }).tap();
+  console.log('✓ Cultivate, Swords and Counterspell resolve to the graveyard; the fetched Forest enters tapped');
+
+  // A crowded but legal battlefield: every permanent in the deck
+  await zones(/Library/);
   await tap('10 cards');
-  for (let i = 0; i < 9; i++) await tap('Number of cards: more');
-  await tap('Draw 19 cards');
-  await phone.getByLabel('Main actions').getByRole('button', { name: /Hand/ }).tap();
-  await tap('Select'); await tap('All'); await tap('Actions');
+  while (await phone.getByRole('button', { name: 'Number of cards: more' }).isEnabled()) await tap('Number of cards: more');
+  await phone.getByRole('button', { name: /^Draw \d+ cards$/ }).tap();
+  await dock(/Hand/);
+  await tap('Select'); await tap('All');
+  for (const name of ['Behold the Multiverse', 'Malakir Rebirth']) await phone.locator('.tile-card').and(phone.getByLabel(name, { exact: true })).tap();
+  await tap('Actions');
   await phone.getByRole('dialog').getByRole('button', { name: 'Battlefield', exact: true }).tap();
-  await tap('Confirm: Battlefield, 26 cards');
-  await visible(board.getByText('0 hand'));
+  await phone.getByRole('button', { name: /^Confirm: Battlefield/ }).tap();
+  await visible(board.getByText('2 hand'));
   await phone.getByLabel('Zones').getByRole('button', { name: /Command/ }).tap();
   await tap('Cast Eriette, the Beguiler');
   await visible(board.locator('.pending .btile'));
+  await visible(board.getByText('On the stack · Next cast +2'));
+  await board.waitForTimeout(3200);
+  assert.equal(await board.locator('.fresh').count(), 0, 'highlights have faded');
   for (const [width, height] of [[1180, 820], [1024, 768], [1366, 1024]]) {
     await board.setViewportSize({ width, height });
     await board.waitForTimeout(1200);
@@ -74,7 +121,7 @@ try {
     assert.deepEqual(bad, [], `${width}x${height}: every card is fully visible`);
     await board.screenshot({ path: `test-artifacts/board-crowded-${width}.png` });
   }
-  console.log('✓ 27 cards fit on iPad mini, Air and Pro sizes without scrolling');
+  console.log('✓ every permanent in the deck fits, on iPad mini, Air and Pro sizes without scrolling');
   assert.deepEqual(errors, []);
   console.log('\nLAN test passed.');
 } finally {

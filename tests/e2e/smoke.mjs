@@ -139,6 +139,8 @@ try {
   await dock(/Hand/);
   await tap('Cast Sol Ring');
   await visible(board.locator('.pending [data-card="Sol Ring"]'));
+  await visible(board.locator('.pending .fresh'));
+  await board.locator('.fresh').first().waitFor({ state: 'detached', timeout: 4500 });
   await zones(/Pending/);
   await tap('Resolve Sol Ring');
   await visible(board.locator('main [data-card="Sol Ring"]'));
@@ -211,11 +213,11 @@ try {
   await phone.locator('.tile-card').first().tap();
   await sheet.getByRole('button', { name: 'Command zone' }).tap();
   await zones(/Command/);
-  await visible(board.getByText('Cast 1×, tax +2'));
+  await visible(board.getByText('In the command zone · Next cast +2'));
   await tap('Cast +2 Eriette, the Beguiler');
-  await visible(board.getByText('Cast 2×, tax +4'));
+  await visible(board.getByText('On the stack · Next cast +4'));
   await undo();
-  await visible(board.getByText('Cast 1×, tax +2'));
+  await visible(board.getByText('In the command zone · Next cast +2'));
   await visible(board.locator('.command [data-card="Eriette, the Beguiler"]'));
   await tap('Cast +2 Eriette, the Beguiler');
   await zones(/Pending/);
@@ -318,6 +320,7 @@ try {
   await board.reload();
   await visible(on('Soldier'));
   await visible(board.getByText('39 life'));
+  assert.equal(await board.locator('.fresh').count(), 0, 'joining is quiet');
   step('reloading both views restores everything');
 
   // --- Phone offline
@@ -334,8 +337,11 @@ try {
   await visible(board.getByText('Reconnecting', { exact: true }));
   assert.ok(await on('Soldier').first().isVisible(), 'the last board stays up');
   await tap('Lose 1 life');
+  await dock(/Battlefield/); await tap('+ Token'); await tap('Clue');
   await boardCtx.setOffline(false);
+  await visible(on('Clue'));
   await visible(board.getByText('36 life'));
+  assert.equal(await board.locator('.fresh').count(), 0, 'reconnecting is quiet');
   step('iPad keeps the last board, says Reconnecting, and catches up');
 
   // --- Server restart
