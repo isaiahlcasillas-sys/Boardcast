@@ -1,6 +1,6 @@
 # Boardcast
 
-Play a digital Commander deck at a paper table. Your iPhone holds your deck, hand and controls. Your iPad shows the table your battlefield and can't change anything.
+Play a digital Commander deck at a paper table. Your iPhone holds your deck, hand and controls. Your iPad is the playmat: it shows your battlefield, and with table controls on you can tap, untap and change counters there.
 
 Needs Node 22.12 or newer.
 
@@ -71,7 +71,21 @@ A game started on the LAN address doesn't carry over to the hosted address, beca
 2. Tap **Board: Synced** at the top (or **Open or copy the iPad board link** under your opening hand).
 3. Get the link to the iPad: scan the QR code with its camera, or copy the link and paste it (Universal Clipboard, Messages, AirDrop).
 
-The same link works for later games. **Make a new board link** cancels the old one.
+That link is **view only**, which is right for anyone else's screen. To play on your own iPad:
+
+4. In the same panel, choose **Table controls → Enable table controls**.
+5. Scan the new code with your iPad. It replaces the view-only page.
+
+Both links work for later games. **Turn off table controls** cancels the second one, and **Make a new board link** cancels both.
+
+## Playing on the iPad
+
+- **Touch a card** to tap or untap it. In a pile, that's one card per touch. **Read** opens it instead.
+- **Select cards** lets you touch several, then **Tap**, **Untap** or change a counter. Touch a pile again to take one more from it.
+- **Lock board** before you pass the iPad around. Touching a card then only opens it to read. Hold **Hold to unlock** for a second to go back.
+- **Layout** lets you drag cards, and nothing taps while you do. Attached cards move with their target. **Fit board** zooms to fit, and **Reset layout** goes back to automatic rows. Positions are kept on that iPad, across reloads.
+
+Every touch goes to the phone, which applies it, publishes the board and adds it to Undo. **So the phone has to be awake with Boardcast open.** On the hosted version it stays awake by itself; on home Wi-Fi, set its Auto-Lock to Never. If it can't confirm a touch within a few seconds, the iPad says so. A touch that is too old is dropped, never applied late.
 
 Don't use a Private Browsing tab on the phone: the game is stored in Safari and would be lost.
 
@@ -88,7 +102,8 @@ Don't use a Private Browsing tab on the phone: the game is stored in Safari and 
 
 - The phone keeps the private game in IndexedDB. `src/game/project.ts` builds the public board field by field, and `shared/snapshot.ts` makes the server reject anything with a missing or extra field.
 - A face-down card is sent with a fixed label and a random ID that changes whenever the card moves, so it can't be traced.
-- The board link's key comes after `#`, which browsers don't send in requests or referrers. It can only read. The phone's key can only write, and the room ID is derived from it, so someone with the board link can't take over the room after a restart.
+- Link keys come after `#`, which browsers don't send in requests or referrers. The board key can only read. The table key can only ask for taps, untaps and counter changes, and is refused everywhere else. The phone's key can only write, and the room ID is derived from it, so someone with the board link can't take over the room after a restart.
+- The iPad stores only card positions, under random IDs, and whether it's locked.
 - Rooms live in server memory for up to a day after last use. There is no database, analytics or request logging. Card lookups go straight from the phone to Scryfall, and both devices load images from Scryfall.
 
 ## Browser tests

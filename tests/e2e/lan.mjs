@@ -78,7 +78,7 @@ try {
       await take('Forest', 'Battlefield, tapped');
       await take('Forest', 'Hand');
       await tap('Shuffle and close');
-      await visible(board.locator('.lands [data-card="Forest"][data-tapped=true]'));
+      await visible(board.locator('.mat [data-card="Forest"][data-tapped=true]'));
       await board.screenshot({ path: 'test-artifacts/board-cultivate.png' });
     }
     await zones(/Pending/);
@@ -86,7 +86,7 @@ try {
     await visible(board.getByRole('button', { name: `Graveyard, ${i + 1} card${i ? 's' : ''}` }));
     assert.equal(await board.locator('.pending').count(), 0, `${name} leaves the pending panel`);
     assert.equal(await board.locator(`main [data-card="${name}"]`).count(), 0, `${name} is not on the battlefield`);
-    assert.equal(await board.locator('.lands [data-card="Forest"][data-tapped=true]').count(), 1);
+    assert.equal(await board.locator('.mat [data-card="Forest"][data-tapped=true]').count(), 1);
   }
   await board.getByRole('button', { name: 'Graveyard, 3 cards' }).tap();
   assert.deepEqual(await board.locator('.modal .btile').evaluateAll((x) => x.map((t) => t.dataset.card)), [...spells].reverse());
@@ -114,8 +114,8 @@ try {
   for (const [width, height] of [[1180, 820], [1024, 768], [1366, 1024]]) {
     await board.setViewportSize({ width, height });
     await board.waitForTimeout(1200);
-    const bad = await board.evaluate(() => [...document.querySelectorAll('.btile, .land')].filter((t) => {
-      const r = t.getBoundingClientRect(); const p = t.parentElement.getBoundingClientRect();
+    const bad = await board.evaluate(() => [...document.querySelectorAll('.btile')].filter((t) => {
+      const r = t.getBoundingClientRect(); const p = t.closest('.fit, .mat').getBoundingClientRect();
       return r.right > innerWidth || r.bottom > innerHeight || r.bottom > p.bottom + 1 || r.top < p.top - 1;
     }).map((t) => t.dataset.card));
     assert.deepEqual(bad, [], `${width}x${height}: every card is fully visible`);

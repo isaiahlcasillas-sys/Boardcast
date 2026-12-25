@@ -15,11 +15,11 @@ const publicFace = (f: Face): PublicFace => ({
   image: IMAGE_URL.test(f.image) ? f.image : '',
 });
 
-function visible(def: CardDef, faceIndex: number, card: Card | null, meta: { id: string; entered: number; count: number; attachedTo: string }): VisibleCard {
+function visible(def: CardDef, faceIndex: number, card: Card | null, meta: { entered: number; members: string[]; attachedTo: string }): VisibleCard {
   const f = def.faces[faceIndex] ?? def.faces[0];
   const other = def.faces.length > 1 ? def.faces[1 - faceIndex] : null;
   return {
-    hidden: false, id: meta.id, entered: meta.entered, count: meta.count, attachedTo: meta.attachedTo,
+    hidden: false, id: meta.members[0], entered: meta.entered, count: meta.members.length, members: meta.members, attachedTo: meta.attachedTo,
     ...publicFace(f),
     kind: /\bCreature\b/.test(f.typeLine) ? 'creature' : isLand(f) ? 'land' : 'other',
     tag: card?.commander ? 'commander' : card?.virtual ?? '',
@@ -46,7 +46,7 @@ function zoneCards(g: Game, zone: Zone, grouped: boolean): PublicCard[] {
       };
     }
     const entered = Math.max(...iids.map((i) => g.cards[i].entered));
-    return visible(defOf(g, iids[0]), card.face, card, { id: card.pub, entered, count: iids.length, attachedTo });
+    return visible(defOf(g, iids[0]), card.face, card, { entered, members: iids.map((i) => g.cards[i].pub), attachedTo });
   });
 }
 
@@ -54,7 +54,7 @@ const REVEAL_FROM: Record<Zone, string> = {
   hand: 'hand', library: 'library', exile: 'exile', battlefield: 'battlefield', pending: 'play', command: 'play', graveyard: 'play',
 };
 
-export function project(g: Game, reveals: Reveal[], revision: number, grouped = true): PublicSnapshot {
+export function project(g: Game, reveals: Reveal[], revision: number, grouped = true, applied: string[] = []): PublicSnapshot {
   return {
     v: 1, revision, life: g.life, poison: g.poison, turn: g.turn, note: g.note.slice(0, LIMITS.note),
     handCount: g.zones.hand.length, libraryCount: g.zones.library.length,
@@ -69,8 +69,9 @@ export function project(g: Game, reveals: Reveal[], revision: number, grouped = 
     exile: zoneCards(g, 'exile', false),
     reveals: reveals.slice(0, 100).map((r) => ({
       from: REVEAL_FROM[r.from],
-      card: visible(g.defs[r.def], r.face, null, { id: r.pub, entered: r.entered, count: 1, attachedTo: '' }),
+      card: visible(g.defs[r.def], r.face, null, { entered: r.entered, members: [r.pub], attachedTo: '' }),
     })),
+    applied: applied.slice(-50),
   };
 }
 

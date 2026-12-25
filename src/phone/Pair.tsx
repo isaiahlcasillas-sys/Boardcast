@@ -28,19 +28,11 @@ async function copy(text: string, field: HTMLInputElement | null): Promise<boole
 
 export function PairSheet({ onClose }: { onClose: () => void }) {
   const { session, status } = useStore();
-  const [message, setMessage] = useState('');
+  const [which, setWhich] = useState<'view' | 'table'>(session.pairing?.table ? 'table' : 'view');
   const [replacing, setReplacing] = useState(false);
-  const field = useRef<HTMLInputElement>(null);
   const p = session.pairing;
-  // The credential sits after "#", which browsers never send to a server or in a referrer.
-  const link = p ? `${location.origin}/board#${p.id}.${p.viewer}` : '';
-  const qr = useMemo(() => {
-    if (!link) return '';
-    const code = qrcode(0, 'M');
-    code.addData(link);
-    code.make();
-    return code.createDataURL(6, 12);
-  }, [link]);
+  // Credentials sit after "#", which browsers never send to a server or in a referrer.
+  const view = p ? `${location.origin}/board#${p.id}.${p.viewer}` : '';
   const local = ['localhost', '127.0.0.1'].includes(location.hostname);
 
   return (
@@ -49,18 +41,54 @@ export function PairSheet({ onClose }: { onClose: () => void }) {
       {local && <p className="panel warn">You opened this as “{location.hostname}”, so the link only works on this computer. Open the LAN address the server printed instead.</p>}
       {p ? (
         <>
-          <a className="button primary" href={link} target="_blank" rel="noreferrer">Open board</a>
-          <button className="primary" onClick={async () => setMessage(await copy(link, field.current) ? 'Board link copied' : 'Press and hold the link below to copy it')}>Copy board link</button>
-          {'share' in navigator && <button onClick={() => void navigator.share({ url: link }).catch(() => {})}>Share to iPad (AirDrop, Messages)</button>}
-          <p role="status" className="hint">{message}</p>
-          <input ref={field} aria-label="Board link" readOnly value={link} onFocus={(e) => e.target.select()} />
-          <img className="qr" src={qr} alt="QR code for the board link" />
-          <p className="hint">Or point the iPad camera at the code. The link can only view this board.</p>
+          <div className="row">
+            <button aria-pressed={which === 'view'} onClick={() => setWhich('view')}>View only</button>
+            <button aria-pressed={which === 'table'} onClick={() => setWhich('table')}>Table controls</button>
+          </div>
+          {which === 'view' && <LinkShare key={view} link={view} name="board" hint="Anyone with this link can look, and can’t change anything." />}
+          {which === 'table' && !p.table && (
+            <>
+              <p>Let your own iPad tap and untap permanents and change counters. Each touch goes to this phone, which applies it and can undo it.</p>
+              <p className="hint">It can’t see your hand or library, or cast, draw or move cards.</p>
+              <button className="primary" onClick={() => store.setTableControls(true)}>Enable table controls</button>
+            </>
+          )}
+          {which === 'table' && p.table && (
+            <>
+              <p><b>Table controls are on.</b> Scan this with your iPad, even if it already shows the board.</p>
+              <LinkShare key={p.table} link={`${view}.${p.table}`} name="table" hint="Keep this link to your own iPad. Give others the view-only one." />
+              <p className="hint">{window.isSecureContext ? 'This phone stays awake while Boardcast is open. Don’t lock it, or the iPad’s touches can’t be applied.' : 'Set this phone’s Auto-Lock to Never while you play. If it sleeps, the iPad’s touches can’t be applied.'}</p>
+              <button onClick={() => store.setTableControls(false)}>Turn off table controls</button>
+            </>
+          )}
           {replacing
-            ? <div className="panel warn"><p>The current iPad link will stop working.</p><button onClick={() => { setReplacing(false); void store.newBoardLink(); }}>Replace board link</button></div>
+            ? <div className="panel warn"><p>Every current iPad link will stop working.</p><button onClick={() => { setReplacing(false); void store.newBoardLink(); }}>Replace board links</button></div>
             : <button onClick={() => setReplacing(true)}>Make a new board link…</button>}
         </>
       ) : <p>The link appears here as soon as the server answers.</p>}
     </Sheet>
+  );
+}
+
+function LinkShare({ link, name, hint }: { link: string; name: 'board' | 'table'; hint: string }) {
+  const [message, setMessage] = useState('');
+  const field = useRef<HTMLInputElement>(null);
+  const qr = useMemo(() => {
+    const code = qrcode(0, 'M');
+    code.addData(link);
+    code.make();
+    return code.createDataURL(6, 12);
+  }, [link]);
+  return (
+    <div className="share">
+      <img className="qr" src={qr} alt={`QR code for the ${name} link`} />
+      <div>
+        <a className="button primary" href={link} target="_blank" rel="noreferrer">Open board</a>
+        <button className="primary" onClick={async () => setMessage(await copy(link, field.current) ? `${name === 'board' ? 'Board' : 'Table'} link copied` : 'Press and hold the link below to copy it')}>Copy {name} link</button>
+        {'share' in navigator && <button onClick={() => void navigator.share({ url: link }).catch(() => {})}>Share to iPad</button>}
+        <p role="status" className="hint">{message || hint}</p>
+        <input ref={field} aria-label={name === 'board' ? 'Board link' : 'Table link'} readOnly value={link} onFocus={(e) => e.target.select()} />
+      </div>
+    </div>
   );
 }

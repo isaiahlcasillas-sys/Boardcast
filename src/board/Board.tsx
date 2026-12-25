@@ -1,10 +1,15 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import type { PublicCard, PublicSnapshot } from '../../shared/snapshot.ts';
 import { CardArt, CardBack, RulesText } from '../ui/CardArt.tsx';
+import { keepAwake } from '../ui/wake.ts';
+import { Mat, membersOf, type MatControl } from './Mat.tsx';
+import { explain, sendAction, type Request } from './table.ts';
 import { parseLink, Poller, type BoardStatus, type BoardView } from './poll.ts';
 
 /** Matches the length of the "arrive" animation. */
 const NEW_MS = 3000;
+/** The phone checks in every five seconds while it is awake. */
+const PHONE_AWAKE_MS = 9000;
 const nameOf = (c: PublicCard) => (c.hidden ? c.label : c.name);
 const everyCard = (s: PublicSnapshot) => [...s.battlefield, ...s.pending, ...s.command, ...s.graveyard, ...s.exile, ...s.reveals.map((r) => r.card)];
 
@@ -14,38 +19,50 @@ export function Board() {
   const [enlarged, setEnlarged] = useState('');
   const [pile, setPile] = useState<'graveyard' | 'exile' | null>(null);
   const [revealHidden, setRevealHidden] = useState('');
+  const lockKey = `boardcast-lock:${link?.id}`;
+  const [locked, setLockedState] = useState(() => { try { return localStorage.getItem(lockKey) === '1'; } catch { return false; } });
+  const [mode, setMode] = useState<'play' | 'select' | 'layout'>('play');
+  const [picked, setPicked] = useState<string[]>([]);
+  const [busy, setBusy] = useState<Record<string, number>>({});
+  const [message, setMessage] = useState('');
+  const [off, setOff] = useState(false);
+  const poller = useRef<Poller | null>(null);
+  const mat = useRef<MatControl | null>(null);
 
   useEffect(() => {
     // A different link pasted into the same tab only changes the part after "#".
     const changed = () => location.reload();
     window.addEventListener('hashchange', changed);
     if (!link) return () => window.removeEventListener('hashchange', changed);
-    const poller = new Poller(link, setView);
-    let lock: { release(): Promise<void> } | null = null;
-    const stayAwake = () => { navigator.wakeLock?.request('screen').then((l) => { lock = l; }).catch(() => {}); };
+    const p = new Poller(link, setView);
+    poller.current = p;
     const resume = () => {
-      if (document.visibilityState !== 'visible') return poller.pause();
-      void poller.now();
-      stayAwake();
+      if (document.visibilityState !== 'visible') return p.pause();
+      void p.now();
     };
     resume();
+    const sleepy = keepAwake();
     document.addEventListener('visibilitychange', resume);
     window.addEventListener('online', resume);
     window.addEventListener('pageshow', resume);
-    document.addEventListener('click', stayAwake, { once: true });
     return () => {
-      poller.stop();
-      void lock?.release();
+      p.stop();
+      sleepy();
       window.removeEventListener('hashchange', changed);
       document.removeEventListener('visibilitychange', resume);
       window.removeEventListener('online', resume);
       window.removeEventListener('pageshow', resume);
-      document.removeEventListener('click', stayAwake);
     };
   }, [link]);
 
   const s = view.snapshot;
   const fresh = useFresh(s, view.quiet);
+  const battlefield = useMemo(() => (s ? layOut(s.battlefield) : []), [s]);
+  useEffect(() => {
+    if (!message) return;
+    const t = setTimeout(() => setMessage(''), 6000);
+    return () => clearTimeout(t);
+  }, [message]);
 
   if (!link) return <main className="notice"><h1>Board link needed</h1><p>On the phone, tap the sync status and choose “Copy board link”. Open that full link here.</p></main>;
   if (!s) {
@@ -61,9 +78,47 @@ export function Board() {
   const names = new Map(all.map((c) => [c.id, nameOf(c)]));
   const attachments = new Map<string, number>();
   for (const c of s.battlefield) if (c.attachedTo) attachments.set(c.attachedTo, (attachments.get(c.attachedTo) ?? 0) + 1);
-  const isLand = (c: PublicCard) => !c.hidden && c.kind === 'land';
-  const lands = s.battlefield.filter((c) => isLand(c) && !c.attachedTo);
-  const permanents = arrange(s.battlefield.filter((c) => !lands.includes(c)));
+  const canControl = !!link.table && !off;
+  const controls = canControl && !locked;
+  const phoneAwake = view.status === 'live' && view.phoneAgeMs < PHONE_AWAKE_MS;
+  const here = new Set(s.battlefield.flatMap(membersOf));
+  const selection = picked.filter((id) => here.has(id));
+
+  const setLocked = (on: boolean) => {
+    try { if (on) localStorage.setItem(lockKey, '1'); else localStorage.removeItem(lockKey); } catch { /* lasts until reload */ }
+    setLockedState(on);
+    setMode('play');
+    setPicked([]);
+  };
+  const send = async (request: Request) => {
+    // Checked first, so that nobody waits for a phone that is known to be asleep.
+    if (!phoneAwake) return setMessage(view.status === 'live' ? 'The phone is asleep, so nothing changed. Wake it and open Boardcast.' : 'Not connected, so nothing changed.');
+    setMessage('');
+    const ids = request.type === 'untapAll' ? s.battlefield.filter((c) => c.tapped).flatMap(membersOf) : request.cards;
+    const mark = (by: number) => setBusy((old) => {
+      const next = { ...old };
+      for (const id of ids) { next[id] = (next[id] ?? 0) + by; if (next[id] <= 0) delete next[id]; }
+      return next;
+    });
+    mark(1);
+    const outcome = await sendAction(link.id, link.table, request);
+    if (outcome.status === 'off') { setOff(true); setMode('play'); setPicked([]); }
+    if (outcome.status !== 'applied') setMessage(explain(outcome));
+    await poller.current?.now();
+    mark(-1);
+  };
+  const touch = (c: PublicCard) => {
+    const ids = membersOf(c);
+    if (mode === 'select') {
+      const chosen = ids.filter((id) => selection.includes(id));
+      // Each touch takes one more from a pile; after the last, it starts over.
+      const next = ids.findLast((id) => !chosen.includes(id));
+      return setPicked(next ? [...selection, next] : selection.filter((id) => !ids.includes(id)));
+    }
+    if (!controls) return setEnlarged(c.id);
+    if (ids.some((id) => busy[id])) return;
+    void send({ type: 'tap', cards: ids.slice(-1), tapped: !c.tapped });
+  };
   const big = all.find((c) => c.id === enlarged);
   const revealKey = s.reveals.map((r) => r.card.id).join();
   const tile = (c: PublicCard) => <Tile key={c.id} card={c} fresh={fresh.has(c.id)} on={names.get(c.attachedTo)} attached={attachments.get(c.id) ?? 0} onOpen={() => setEnlarged(c.id)} />;
@@ -97,22 +152,25 @@ export function Board() {
           </section>
         </aside>
         <main>
-          {permanents.length ? <Fit items={permanents} max={240}>{tile}</Fit> : <div className="fit" />}
-          {lands.length > 0 && (
-            <div className="lands" aria-label="Lands">
-              {lands.map((c) => (
-                <button key={c.id} className={`land ${c.tapped ? 'tapped' : ''} ${fresh.has(c.id) ? 'fresh' : ''}`} onClick={() => setEnlarged(c.id)} data-card={nameOf(c)} data-tapped={c.tapped}>
-                  <span className="land-art">{c.hidden ? <CardBack label="?" /> : <CardArt face={c} />}</span>
-                  <span className="land-name">
-                    <b>{nameOf(c)}{!c.hidden && c.count > 1 && ` ×${c.count}`}</b>
-                    <small>{[c.tapped && 'Tapped', ...c.counters.map((k) => `${k.name} ×${k.n}`), attachments.get(c.id) && `${attachments.get(c.id)} attached`, c.note].filter(Boolean).join(', ')}</small>
-                  </span>
-                </button>
-              ))}
-            </div>
-          )}
+          <Mat key={link.id} room={link.id} cards={battlefield} arranging={mode === 'layout'} control={mat}>
+            {(c) => {
+              const ids = membersOf(c);
+              return <Tile card={c} fresh={fresh.has(c.id)} on={names.get(c.attachedTo)} attached={attachments.get(c.id) ?? 0} still={mode === 'layout'}
+                picked={mode === 'select' ? ids.filter((id) => selection.includes(id)).length : undefined} busy={ids.some((id) => busy[id])}
+                hint={controls && mode === 'play' ? (c.tapped ? 'Untap' : 'Tap') : ''} onOpen={() => touch(c)} onRead={controls && mode !== 'layout' ? () => setEnlarged(c.id) : undefined} />;
+            }}
+          </Mat>
         </main>
       </div>
+
+      <Bar mode={mode} canControl={canControl} locked={locked} off={off} asleep={canControl && !phoneAwake} selected={s.battlefield.filter((c) => membersOf(c).some((id) => selection.includes(id)))}
+        count={selection.length} onMode={(m) => { setMode(m); setPicked([]); }} onLock={setLocked}
+        onWhole={() => setPicked(s.battlefield.filter((c) => membersOf(c).some((id) => selection.includes(id))).flatMap(membersOf))}
+        onTap={(tapped) => { void send({ type: 'tap', cards: selection, tapped }); setPicked([]); }}
+        onCounter={(name, delta) => void send({ type: 'counter', cards: selection, name, delta })}
+        onUntapAll={() => void send({ type: 'untapAll' })} onFit={() => mat.current?.fit()} onReset={() => mat.current?.reset()} />
+      {message && <div className="board-message" role="alert">{message}<button onClick={() => setMessage('')}>OK</button></div>}
+      {(big || pile) && s.pending.some((c) => fresh.has(c.id)) && <div className="cast-banner" role="status">Just cast: {nameOf(s.pending[s.pending.length - 1])}</div>}
 
       {s.reveals.length > 0 && revealHidden !== revealKey && !pile && (
         <section className="reveal-panel" aria-label="Revealed cards">
@@ -143,6 +201,12 @@ function whereIs(s: PublicSnapshot, name: string): string {
 function Status({ status, phoneAgeMs }: { status: BoardStatus; phoneAgeMs: number }) {
   const text = status === 'reconnecting' ? 'Reconnecting' : status === 'waiting' ? 'Reconnecting: waiting for the phone' : status === 'invalid' ? 'Link replaced' : phoneAgeMs > 30_000 ? `Phone last seen ${phoneAgeMs < 120_000 ? `${Math.round(phoneAgeMs / 1000)}s` : `${Math.round(phoneAgeMs / 60_000)} min`} ago` : 'Live';
   return <div className={`board-status ${text === 'Live' ? 'live' : status === 'live' ? 'quiet' : 'bad'}`} role="status">{text}</div>;
+}
+
+/** Permanents first, then lands; anything attached follows its target. */
+function layOut(cards: PublicCard[]): PublicCard[] {
+  const lands = cards.filter((c) => !c.hidden && c.kind === 'land');
+  return [...arrange(cards.filter((c) => !lands.includes(c))), ...lands];
 }
 
 /** Commander first, then creatures, then the rest, each followed by what is attached to it. */
@@ -207,21 +271,102 @@ function Fit({ items, max, children }: { items: PublicCard[]; max: number; child
   return <div className="fit" ref={ref} style={{ '--w': `${width}px` } as CSSProperties}>{items.map(children)}</div>;
 }
 
-function Tile({ card: c, fresh, on, attached, onOpen }: { card: PublicCard; fresh: boolean; on?: string; attached: number; onOpen: () => void }) {
+function Tile({ card: c, fresh, on, attached, onOpen, onRead, picked, busy = false, hint = '', still = false }: {
+  card: PublicCard; fresh: boolean; on?: string; attached: number; onOpen: () => void;
+  /** With table controls, touching a card acts on it, so reading gets its own button. */
+  onRead?: () => void; picked?: number; busy?: boolean; hint?: string; still?: boolean;
+}) {
+  const name = nameOf(c);
+  const count = c.hidden ? 1 : c.count;
   return (
-    <button className={`btile ${c.tapped ? 'tapped' : ''} ${fresh ? 'fresh' : ''} ${!c.hidden && c.tag === 'commander' ? 'commander' : ''}`} onClick={onOpen}
-      data-card={nameOf(c)} data-tapped={c.tapped} aria-label={`${nameOf(c)}${c.tapped ? ', tapped' : ''}`}>
-      <span className="btitle">{nameOf(c)}{!c.hidden && c.count > 1 && <em>×{c.count}</em>}</span>
-      <span className="bart">{c.hidden ? <CardBack label="Face-down" /> : <CardArt face={c} flipped={c.flipped} />}</span>
-      <span className="badges">
-        {c.tapped && <em className="tap">Tapped</em>}
-        {c.counters.map((k) => <em key={k.name} className="counter">{k.name} ×{k.n}</em>)}
-        {!c.hidden && c.tag && c.tag !== 'borrowed' && c.tag !== 'commander' && <em>{c.tag}</em>}
-        {c.attachedTo && <em>on {on ?? 'another card'}</em>}
-        {attached > 0 && <em>{attached} attached</em>}
-        {c.note && <em className="note">{c.note}</em>}
-      </span>
-    </button>
+    <div className={`btile ${c.tapped ? 'tapped' : ''} ${fresh ? 'fresh' : ''} ${picked ? 'picked' : ''} ${busy ? 'busy' : ''} ${!c.hidden && c.tag === 'commander' ? 'commander' : ''}`} data-card={name} data-tapped={c.tapped}>
+      <button className="bmain" onClick={still ? undefined : onOpen} tabIndex={still ? -1 : undefined} aria-pressed={picked === undefined ? undefined : picked > 0}
+        aria-label={`${hint ? `${hint}${count > 1 ? ' 1' : ''} ` : ''}${name}${count > 1 ? ` ×${count}` : ''}${c.tapped ? ', tapped' : ''}`}>
+        <span className="btitle">{name}{count > 1 && <em>×{count}</em>}</span>
+        <span className="bart">{c.hidden ? <CardBack label="Face-down" /> : <CardArt face={c} flipped={c.flipped} />}</span>
+        <span className="badges">
+          {busy && <em className="sending">Sending…</em>}
+          {!!picked && <em className="chosen">{count > 1 ? `${picked} of ${count}` : 'Selected'}</em>}
+          {c.tapped && <em className="tap">Tapped</em>}
+          {c.counters.map((k) => <em key={k.name} className="counter">{k.name} ×{k.n}</em>)}
+          {!c.hidden && c.tag && c.tag !== 'borrowed' && c.tag !== 'commander' && <em>{c.tag}</em>}
+          {c.attachedTo && <em>on {on ?? 'another card'}</em>}
+          {attached > 0 && <em>{attached} attached</em>}
+          {c.note && <em className="note">{c.note}</em>}
+        </span>
+      </button>
+      {onRead && <button className="read" aria-label={`Read ${name}`} onClick={onRead}>Read</button>}
+    </div>
+  );
+}
+
+const COUNTERS = ['+1/+1', '-1/-1', 'loyalty', 'charge', 'shield', 'stun'];
+
+function Bar({ mode, canControl, locked, off, asleep, selected, count, onMode, onLock, onWhole, onTap, onCounter, onUntapAll, onFit, onReset }: {
+  mode: 'play' | 'select' | 'layout'; canControl: boolean; locked: boolean; off: boolean; asleep: boolean; selected: PublicCard[]; count: number;
+  onMode: (m: 'play' | 'select' | 'layout') => void; onLock: (on: boolean) => void; onWhole: () => void; onTap: (tapped: boolean) => void;
+  onCounter: (name: string, delta: number) => void; onUntapAll: () => void; onFit: () => void; onReset: () => void;
+}) {
+  const [chosen, setChosen] = useState('');
+  const present = [...new Set(selected.flatMap((c) => c.counters.map((k) => k.name)))];
+  const usual = present[0] ?? (selected.length && !selected.every((c) => c.hidden || c.kind === 'creature') ? 'charge' : '+1/+1');
+  const names = [...new Set([...COUNTERS, ...present])];
+  const counter = chosen && names.includes(chosen) ? chosen : usual;
+  useEffect(() => { if (!count) setChosen(''); }, [count]);
+  const layout = <button onClick={() => onMode('layout')}>Layout</button>;
+
+  if (mode === 'layout') {
+    return (
+      <nav className="bar" aria-label="Layout">
+        <p>Drag cards where you want them. Nothing taps while you do.</p>
+        <button onClick={onFit}>Fit board</button><button onClick={onReset}>Reset layout</button><button className="primary" onClick={() => onMode('play')}>Done</button>
+      </nav>
+    );
+  }
+  if (!canControl) return <nav className="bar" aria-label="Table"><p>{off ? 'Table controls are off. Scan a new code from the phone to turn them on.' : 'View only. Touch a card to read it.'}</p>{layout}</nav>;
+  if (locked) return <nav className="bar locked" aria-label="Table"><p><b>Board locked.</b> Touch a card to read it.</p><HoldButton onHeld={() => onLock(false)}>Hold to unlock</HoldButton></nav>;
+  if (mode === 'select') {
+    return (
+      <nav className="bar" aria-label="Selection">
+        <b role="status">{count} selected</b>
+        <button className="primary" disabled={!count} onClick={() => onTap(true)}>Tap</button>
+        <button className="primary" disabled={!count} onClick={() => onTap(false)}>Untap</button>
+        <span className="counter-tools">
+          <button aria-label={`Remove one ${counter} counter`} disabled={!count} onClick={() => onCounter(counter, -1)}>−</button>
+          <select aria-label="Counter type" value={counter} disabled={!count} onChange={(e) => setChosen(e.target.value)}>{names.map((n) => <option key={n}>{n}</option>)}</select>
+          <button aria-label={`Add one ${counter} counter`} disabled={!count} onClick={() => onCounter(counter, 1)}>+</button>
+        </span>
+        {selected.some((c) => !c.hidden && c.count > 1) && <button onClick={onWhole}>Whole piles</button>}
+        <i />
+        <button onClick={() => onMode('play')}>Done</button>
+      </nav>
+    );
+  }
+  return (
+    <nav className="bar" aria-label="Table">
+      <button onClick={() => onMode('select')}>Select cards</button>
+      <button onClick={onUntapAll}>Untap all</button>
+      {layout}
+      <p className={asleep ? 'asleep' : ''} role="status">{asleep ? 'Phone asleep. Wake it to use the controls.' : 'Touch a card to tap or untap it.'}</p>
+      <button className="lock" onClick={() => onLock(true)}>Lock board</button>
+    </nav>
+  );
+}
+
+/** A deliberate press, so a locked board isn't unlocked by a stray touch. */
+function HoldButton({ onHeld, children }: { onHeld: () => void; children: React.ReactNode }) {
+  const [held, setHeld] = useState(false);
+  const done = useRef(onHeld);
+  done.current = onHeld;
+  useEffect(() => {
+    if (!held) return;
+    const t = setTimeout(() => done.current(), 900);
+    return () => clearTimeout(t);
+  }, [held]);
+  const stop = () => setHeld(false);
+  return (
+    <button className={`hold ${held ? 'held' : ''}`} onPointerDown={() => setHeld(true)} onPointerUp={stop} onPointerLeave={stop} onPointerCancel={stop} onContextMenu={(e) => e.preventDefault()}
+      onKeyDown={(e) => { if (e.key === 'Enter') setHeld(true); }} onKeyUp={stop}>{children}</button>
   );
 }
 

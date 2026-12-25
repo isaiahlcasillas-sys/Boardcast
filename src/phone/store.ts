@@ -1,11 +1,13 @@
 import { produce } from 'immer';
 import { useSyncExternalStore } from 'react';
+import { ACTION_TTL_MS, type Refusal, type TableAction } from '../../shared/actions.ts';
 import type { PublicSnapshot } from '../../shared/snapshot.ts';
-import { createGame, zoneOf } from '../game/engine.ts';
+import { applyTableAction, createGame, zoneOf } from '../game/engine.ts';
 import { newReveal, project } from '../game/project.ts';
-import { newId } from '../game/random.ts';
+import { newId, newToken } from '../game/random.ts';
 import type { CardDef, DeckEntry, Game, Pairing, Reveal } from '../game/types.ts';
 import { loadSession, saveSession } from './db.ts';
+import { Inbox } from './inbox.ts';
 import { Syncer, type SyncStatus } from './sync.ts';
 
 const KEY = 'current';
@@ -25,6 +27,8 @@ export interface Session {
   revision: number;
   pairing: Pairing | null;
   grouped: boolean;
+  /** Table actions already handled, so a repeat delivery is never applied twice. */
+  applied: string[];
 }
 export interface View {
   loaded: boolean;
@@ -37,7 +41,7 @@ export interface View {
 }
 
 export const emptySession = (): Session => ({
-  v: 1, deckText: '', deck: [], game: null, history: [], reveals: [], revision: 0, pairing: null, grouped: true,
+  v: 1, deckText: '', deck: [], game: null, history: [], reveals: [], revision: 0, pairing: null, grouped: true, applied: [],
 });
 
 export class Store {
@@ -55,6 +59,39 @@ export class Store {
     onStatus: (status) => { if (status !== this.view.status) this.patch({ status }); },
   });
 
+  readonly inbox = new Inbox({
+    pairing: () => (this.view.session.game && !this.view.superseded ? this.view.session.pairing : null),
+    handle: (action, ageMs) => this.applyTable(action, ageMs),
+  });
+  /** On load, on resume, and when the network returns. */
+  connect() { this.sync.kick(); this.inbox.kick(); }
+
+  setTableControls(on: boolean) {
+    const p = this.view.session.pairing;
+    if (!p) return;
+    const { table: _old, ...rest } = p;
+    this.set({ pairing: on ? { ...rest, table: newToken() } : rest });
+    this.connect();
+  }
+  private applyTable(a: TableAction, ageMs: number): Refusal | null {
+    const { game, history, applied } = this.view.session;
+    if (applied.includes(a.id)) { this.sync.kick(); return null; }
+    // Without a way to publish, the change would only surface on the iPad later, like an old touch coming back.
+    if (ageMs > ACTION_TTL_MS || this.view.status === 'offline' || globalThis.navigator?.onLine === false) return 'late';
+    if (!game) return 'not_playing';
+    let refusal: Refusal | null = null;
+    const next = produce(game, (d) => { refusal = applyTableAction(d as Game, a); });
+    if (refusal) return refusal;
+    const n = a.type === 'untapAll' ? 0 : a.cards.length;
+    const cards = n === 1 ? '1 card' : `${n} cards`;
+    const label = a.type === 'untapAll' ? 'untap all (iPad)' : a.type === 'tap' ? `${a.tapped ? 'tap' : 'untap'} ${cards} (iPad)`
+      : `${a.delta > 0 ? '+' : '−'}${Math.abs(a.delta)} ${a.name} counter on ${cards} (iPad)`;
+    this.lastMerge = { key: '', at: 0 };
+    this.publish({ game: next, history: next === game ? history : [...history, { label, game }].slice(-MAX_UNDO), applied: [...applied, a.id].slice(-50) });
+    if (next !== game) this.toast(`From the iPad: ${label.replace(' (iPad)', '')}`);
+    return null;
+  }
+
   subscribe = (fn: () => void) => { this.listeners.add(fn); return () => { this.listeners.delete(fn); }; };
   get = () => this.view;
   private patch(p: Partial<View>) {
@@ -67,16 +104,16 @@ export class Store {
     let saveFailed = false;
     try {
       const saved = (await loadSession(KEY)) as Session | undefined;
-      if (saved?.v === 1) session = saved;
+      if (saved?.v === 1) session = { ...emptySession(), ...saved };
     } catch { saveFailed = true; }
     this.patch({ loaded: true, session, saveFailed });
-    if (session.game) this.sync.kick();
+    if (session.game) this.connect();
   }
 
   snapshot(): PublicSnapshot | null {
     const s = this.view.session;
     if (!s.game) return null;
-    if (this.cached?.session !== s) this.cached = { session: s, snapshot: project(s.game, s.reveals, s.revision, s.grouped) };
+    if (this.cached?.session !== s) this.cached = { session: s, snapshot: project(s.game, s.reveals, s.revision, s.grouped, s.applied) };
     return this.cached.snapshot;
   }
 
@@ -126,6 +163,7 @@ export class Store {
 
   newGame(deck: DeckEntry[]) {
     this.publish({ deck, game: createGame(deck), history: [], reveals: [] });
+    this.inbox.kick();
   }
   /** Back to deck setup. The pairing survives, so the iPad's link keeps working for the next game. */
   leaveGame() { this.set({ game: null, history: [], reveals: [] }); }
@@ -172,7 +210,7 @@ export class Store {
     if (typeof BroadcastChannel === 'undefined') return;
     const channel = new BroadcastChannel('boardcast-controller');
     channel.postMessage('claim');
-    channel.onmessage = () => { this.sync.stop(); this.patch({ superseded: true }); };
+    channel.onmessage = () => { this.sync.stop(); this.patch({ superseded: true }); this.inbox.kick(); };
   }
 }
 

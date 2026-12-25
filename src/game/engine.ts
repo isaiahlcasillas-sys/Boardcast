@@ -1,3 +1,4 @@
+import type { Refusal, TableAction } from '../../shared/actions.ts';
 import { newId, randomInt, shuffled, type Rng } from './random.ts';
 import type { Card, CardDef, DeckEntry, Destination, Face, Game, Zone } from './types.ts';
 
@@ -107,6 +108,17 @@ export const usualZone = (g: Game, iid: string): Zone =>
 export function setTapped(g: Game, iids: string[], tapped: boolean) {
   for (const iid of iids) if (g.zones.battlefield.includes(iid)) g.cards[iid].tapped = tapped;
 }
+/** Applies a request from the iPad, or says why not. All of it or none of it. */
+export function applyTableAction(g: Game, a: TableAction): Refusal | null {
+  if (g.phase !== 'playing') return 'not_playing';
+  if (a.type === 'untapAll') { setTapped(g, g.zones.battlefield, false); return null; }
+  const byPub = new Map(g.zones.battlefield.map((iid) => [g.cards[iid].pub, iid]));
+  const iids = [...new Set(a.cards)].map((pub) => byPub.get(pub));
+  if (iids.some((iid) => !iid)) return 'moved';
+  if (a.type === 'tap') setTapped(g, iids as string[], a.tapped);
+  else addCounters(g, iids as string[], a.name, a.delta);
+  return null;
+}
 export function addCounters(g: Game, iids: string[], name: string, delta: number) {
   const key = name.trim().slice(0, 40);
   if (!key) return;
@@ -123,7 +135,8 @@ export function transform(g: Game, iids: string[]) {
 export function setFaceDown(g: Game, iids: string[], faceDown: boolean) {
   for (const iid of iids) {
     g.cards[iid].faceDown = faceDown;
-    g.cards[iid].pub = newId();
+    // On the battlefield everyone sees which permanent was turned over, so it keeps its place.
+    if (!g.zones.battlefield.includes(iid)) g.cards[iid].pub = newId();
     g.cards[iid].entered = Date.now();
   }
 }

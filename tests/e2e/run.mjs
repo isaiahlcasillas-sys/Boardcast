@@ -1,4 +1,4 @@
-// Runs both browser tests side by side; they use separate servers and ports.
+// Runs the browser tests side by side; they use separate servers and ports.
 import { spawn } from 'node:child_process';
 const run = (file) => new Promise((done) => {
   let out = '';
@@ -7,4 +7,4 @@ const run = (file) => new Promise((done) => {
   p.stderr.on('data', (d) => { out += d; });
   p.on('exit', (code) => { console.log(`== ${file}\n${out}`); done(code); });
 });
-process.exit((await Promise.all(['smoke.mjs', 'lan.mjs'].map(run))).some(Boolean) ? 1 : 0);
+process.exit((await Promise.all(['smoke.mjs', 'lan.mjs', 'table.mjs'].map(run))).some(Boolean) ? 1 : 0);

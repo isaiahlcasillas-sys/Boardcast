@@ -114,7 +114,7 @@ try {
   await sheet.getByLabel('Close').tap();
   await board.goto(link);
   await visible(on('Eriette, the Beguiler'));
-  assert.equal(await boardCtx.storageState().then((s) => s.origins.length + s.cookies.length), 0, 'the iPad stores nothing');
+  assert.equal(await boardCtx.storageState().then((s) => s.origins.length + s.cookies.length), 0, 'the iPad stores nothing until the board is arranged');
   step('board opens from the link in a separate browser');
 
   // --- Draw and search privately
@@ -164,7 +164,7 @@ try {
   await phone.screenshot({ path: `${SHOTS}/phone-actions.png` });
   await sheet.getByRole('button', { name: 'Battlefield, tapped' }).tap();
   await tap('Shuffle and close');
-  await visible(board.locator('.lands [data-card="Forest"][data-tapped=true]'));
+  await visible(board.locator('.mat [data-card="Forest"][data-tapped=true]'));
   step('searched Forest enters tapped');
 
   // --- Face-down exile

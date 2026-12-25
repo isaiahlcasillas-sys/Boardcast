@@ -29,6 +29,8 @@ export interface VisibleCard extends PublicBase, PublicFace {
   kind: 'creature' | 'land' | 'other';
   tag: '' | 'token' | 'copy' | 'borrowed' | 'commander';
   count: number;
+  /** Display IDs of every card in the pile; the first is `id`. */
+  members: string[];
   flipped: boolean;
   otherFace: PublicFace | null;
 }
@@ -56,6 +58,8 @@ export interface PublicSnapshot {
   graveyard: PublicCard[];
   exile: PublicCard[];
   reveals: { from: string; card: VisibleCard }[];
+  /** IDs of recent table actions this board already includes. */
+  applied: string[];
 }
 
 export interface BoardResponse {
@@ -68,21 +72,21 @@ export const LIMITS = { name: 200, text: 4000, note: 200, cards: 600, count: 100
 export const IMAGE_URL = /^https:\/\/cards\.scryfall\.io\/[\w./?=-]{1,200}$/;
 const ID = /^[\w-]{8,40}$/;
 
-type Check = (v: unknown) => boolean;
-const str = (max: number): Check => (v) => typeof v === 'string' && v.length <= max;
-const int = (min: number, max: number): Check => (v) => Number.isInteger(v) && (v as number) >= min && (v as number) <= max;
+export type Check = (v: unknown) => boolean;
+export const str = (max: number): Check => (v) => typeof v === 'string' && v.length <= max;
+export const int = (min: number, max: number): Check => (v) => Number.isInteger(v) && (v as number) >= min && (v as number) <= max;
 const bool: Check = (v) => typeof v === 'boolean';
-const is = (...options: unknown[]): Check => (v) => options.includes(v);
-const list = (item: Check, max: number): Check => (v) => Array.isArray(v) && v.length <= max && v.every(item);
+export const is = (...options: unknown[]): Check => (v) => options.includes(v);
+export const list = (item: Check, max: number): Check => (v) => Array.isArray(v) && v.length <= max && v.every(item);
 /** Exact keys only: missing and unexpected fields both fail. */
-const shape = (fields: Record<string, Check>): Check => (v) => {
+export const shape = (fields: Record<string, Check>): Check => (v) => {
   if (typeof v !== 'object' || v === null || Array.isArray(v)) return false;
   const keys = Object.keys(v);
   return keys.length === Object.keys(fields).length
     && keys.every((k) => Object.hasOwn(fields, k) && fields[k]((v as Record<string, unknown>)[k]));
 };
 
-const id: Check = (v) => typeof v === 'string' && ID.test(v);
+export const id: Check = (v) => typeof v === 'string' && ID.test(v);
 const image: Check = (v) => v === '' || (typeof v === 'string' && IMAGE_URL.test(v));
 const counters = list(shape({ name: str(40), n: int(1, LIMITS.count) }), 30);
 const base = {
@@ -95,7 +99,7 @@ const face = {
 };
 const visible = shape({
   ...base, ...face, hidden: is(false), kind: is('creature', 'land', 'other'),
-  tag: is('', 'token', 'copy', 'borrowed', 'commander'), count: int(1, LIMITS.count), flipped: bool,
+  tag: is('', 'token', 'copy', 'borrowed', 'commander'), count: int(1, LIMITS.count), members: list(id, 5000), flipped: bool,
   otherFace: (v) => v === null || shape(face)(v),
 });
 const hidden = shape({ ...base, hidden: is(true), label: is('Face-down card', 'Face-down permanent', 'Face-down spell') });
@@ -109,6 +113,7 @@ const snapshot = shape({
   commanderDamage: list(shape({ source: str(60), amount: int(0, 999) }), 20),
   battlefield: zone, pending: zone, command: zone, graveyard: zone, exile: zone,
   reveals: list(shape({ from: is('hand', 'library', 'exile', 'battlefield', 'play'), card: visible }), 100),
+  applied: list(id, 50),
 });
 
 export const isPublicSnapshot = (v: unknown): v is PublicSnapshot => snapshot(v);

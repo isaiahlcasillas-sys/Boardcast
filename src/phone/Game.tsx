@@ -90,7 +90,7 @@ export function Game() {
           {zone.length > 0 && <button aria-pressed={picking} onClick={() => (picking ? stopPicking() : setPicking(true))}>{picking ? 'Cancel' : 'Select'}</button>}
         </div>
         {!zone.length && <p className="empty">{EMPTY[tab]}</p>}
-        <div className="grid">
+        <div className={`grid ${tab === 'hand' ? 'hand-row' : ''}`}>
           {groups.map((iids) => (
             <Tile key={iids[0]} iids={iids} zone={tab} order={picking ? selection.indexOf(iids[0]) + 1 : null}
               onOpen={() => (picking

@@ -21,6 +21,8 @@ const RETRY_MS = 2000;
  */
 export class Syncer {
   private acked = 0;
+  /** The table credential the server knows about; null when that is uncertain. */
+  private tableAcked: string | null = null;
   private busy = false;
   private again = false;
   private stopped = false;
@@ -77,21 +79,30 @@ export class Syncer {
       if (status !== 201) throw new Error('create failed');
       pairing = json as Pairing;
       this.acked = 0;
+      this.tableAcked = '';
       this.host.setPairing(pairing);
     }
     for (let i = 0; i < 4; i++) {
+      pairing = this.host.pairing() ?? pairing;
       const snapshot = this.host.snapshot();
       const path = `/${pairing.id}`;
       const dirty = !!snapshot && snapshot.revision > this.acked;
       if (dirty && i === 0 && this.acked > 0) this.host.onStatus('sending');
+      const table = pairing.table ?? '';
+      if (table !== this.tableAcked) {
+        const r = await this.call('PUT', `${path}/table`, pairing, { table });
+        if (r.status === 200) { this.tableAcked = table; }
+        else if (r.status !== 404) { this.host.onStatus('rejected'); return; }
+      }
       const { status, json } = dirty
         ? await this.call('PUT', `${path}/board`, pairing, snapshot)
         : await this.call('POST', `${path}/heartbeat`, pairing);
       if (status === 404) {
         this.host.onStatus('restoring');
         this.acked = 0;
-        const r = await this.call('POST', `${path}/restore`, pairing, { viewer: pairing.viewer });
+        const r = await this.call('POST', `${path}/restore`, pairing, { viewer: pairing.viewer, table });
         if (r.status !== 200) throw new Error('restore failed');
+        this.tableAcked = null; // confirm it on the next pass
         continue;
       }
       if (status === 409) { this.host.raiseRevision(json.revision); continue; }
@@ -109,6 +120,7 @@ export class Syncer {
   /** Forget the room on the server, so an old board link stops working. */
   async forget(pairing: Pairing) {
     this.acked = 0;
+    this.tableAcked = null;
     await this.fetcher(`/api/rooms/${pairing.id}`, { method: 'DELETE', headers: { Authorization: `Bearer ${pairing.controller}` } }).catch(() => {});
   }
 }

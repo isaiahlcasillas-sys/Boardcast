@@ -23,7 +23,7 @@ export function Opening({ onPair }: { onPair: () => void }) {
         <p className="hint">{bottoming
           ? 'Tap cards in order. The last one you tap becomes the very bottom card.'
           : g.mulligans === 0 ? 'Your first mulligan is free.' : `${g.mulligans} ${g.mulligans === 1 ? 'mulligan' : 'mulligans'} taken. Keep, then bottom ${g.toBottom}.`}</p>
-        <div className="grid">
+        <div className="grid hand-row">
           {g.zones.hand.map((iid) => {
             const at = chosen.indexOf(iid);
             return (

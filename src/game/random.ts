@@ -18,7 +18,7 @@ export function shuffled<T>(items: readonly T[], rng: Rng = randomInt): T[] {
   return out;
 }
 
-export function newId(): string {
-  const bytes = crypto.getRandomValues(new Uint8Array(12));
-  return btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_');
-}
+const randomText = (bytes: number) =>
+  btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(bytes)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=/g, '');
+export const newId = () => randomText(12);
+export const newToken = () => randomText(32);

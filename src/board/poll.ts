@@ -7,12 +7,14 @@ export interface BoardView { snapshot: PublicSnapshot | null; status: BoardStatu
 }
 
 export const POLL_MS = 1000;
+/** The server holds each request until something changes, so ask again almost at once. */
+const AGAIN_MS = 50;
 export const STALE_MS = 4000;
 
-/** "#roomId.viewerToken". Stays in the address so that a reload keeps working; never stored. */
+/** "#roomId.viewerToken", plus ".tableToken" on the iPad with table controls. Stays in the address, so a reload keeps working. */
 export function parseLink(hash: string) {
-  const m = /^#([\w-]{22})\.([\w-]{43})$/.exec(hash);
-  return m && { id: m[1], viewer: m[2] };
+  const m = /^#([\w-]{22})\.([\w-]{43})(?:\.([\w-]{43}))?$/.exec(hash);
+  return m && { id: m[1], viewer: m[2], table: m[3] ?? '' };
 }
 
 /** Read-only: one GET at a time, so an old reply can never land on top of a newer one. */
@@ -29,17 +31,20 @@ export class Poller {
   stop() { this.stopped = true; clearTimeout(this.timer); this.request?.abort(); }
   pause() { clearTimeout(this.timer); this.request?.abort(); this.request = null; }
 
-  /** Drops any request in flight and asks again right away. */
-  now = async (): Promise<void> => {
+  /** Drops any request in flight and gets the current board without waiting for a change. */
+  now = (): Promise<void> => this.ask(false);
+
+  private ask = async (hold: boolean): Promise<void> => {
     if (this.stopped) return;
     this.pause();
     const ctl = new AbortController();
+    let next = POLL_MS;
     this.request = ctl;
     const timeout = setTimeout(() => ctl.abort(), 5000);
     try {
       const res = await this.fetcher(`/api/rooms/${this.link.id}/board`, {
         signal: ctl.signal, cache: 'no-store', referrerPolicy: 'no-referrer', credentials: 'omit',
-        headers: { Authorization: `Bearer ${this.link.viewer}`, ...(this.view.snapshot && { 'X-Have-Revision': String(this.view.snapshot.revision) }) },
+        headers: { Authorization: `Bearer ${this.link.viewer}`, ...(hold && this.view.snapshot && { 'X-Have-Revision': String(this.view.snapshot.revision) }) },
       });
       const json = await res.json();
       if (this.request !== ctl) return;
@@ -48,6 +53,7 @@ export class Poller {
       else if (!res.ok) throw new Error('unavailable');
       else {
         const r = json as BoardResponse;
+        if (r.revision > 0) next = AGAIN_MS;
         const quiet = this.view.status !== 'live' || Date.now() - this.lastOk > STALE_MS;
         this.lastOk = Date.now();
         // No snapshot yet after a restart: keep showing the last board until the phone republishes.
@@ -58,6 +64,6 @@ export class Poller {
       if (this.request !== ctl) return;
       if (Date.now() - this.lastOk > STALE_MS) this.emit({ status: 'reconnecting' });
     } finally { clearTimeout(timeout); }
-    if (this.request === ctl && !this.stopped) this.timer = setTimeout(this.now, POLL_MS);
+    if (this.request === ctl && !this.stopped) this.timer = setTimeout(() => void this.ask(true), next);
   };
 }

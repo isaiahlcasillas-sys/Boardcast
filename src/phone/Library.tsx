@@ -38,10 +38,11 @@ export function Search({ onClose }: { onClose: () => void }) {
   };
 
   return (
-    <div className="overlay" role="dialog" aria-label="Search library">
+    <div className="overlay search" role="dialog" aria-label="Search library">
       <header><h1>Search library <small>{g.zones.library.length}</small></h1></header>
       <div className="search-tools">
-        <input type="search" aria-label="Name or type" placeholder="Name or type" value={query} onChange={(e) => setQuery(e.target.value)} autoCorrect="off" autoCapitalize="off" spellCheck={false} />
+        <div className="row"><input type="search" aria-label="Name or type" placeholder="Name or type" value={query} onChange={(e) => setQuery(e.target.value)} autoCorrect="off" autoCapitalize="off" spellCheck={false} enterKeyHint="done" onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }} />
+          <button className="hide-keyboard" onClick={() => (document.activeElement as HTMLElement | null)?.blur()}>Done</button></div>
         <div className="chips">{FILTERS.map(([n]) => <button key={n} aria-pressed={filter === n} onClick={() => setFilter(filter === n ? '' : n)}>{n}</button>)}</div>
       </div>
       <ul className="results">
