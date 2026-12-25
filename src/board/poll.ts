@@ -1,0 +1,59 @@
+import type { BoardResponse, PublicSnapshot } from '../../shared/snapshot.ts';
+
+export type BoardStatus = 'connecting' | 'live' | 'reconnecting' | 'waiting' | 'invalid';
+export interface BoardView { snapshot: PublicSnapshot | null; status: BoardStatus; phoneAgeMs: number }
+
+export const POLL_MS = 1000;
+export const STALE_MS = 4000;
+
+/** "#roomId.viewerToken". Stays in the address so that a reload keeps working; never stored. */
+export function parseLink(hash: string) {
+  const m = /^#([\w-]{22})\.([\w-]{43})$/.exec(hash);
+  return m && { id: m[1], viewer: m[2] };
+}
+
+/** Read-only: one GET at a time, so an old reply can never land on top of a newer one. */
+export class Poller {
+  view: BoardView = { snapshot: null, status: 'connecting', phoneAgeMs: 0 };
+  private timer: ReturnType<typeof setTimeout> | undefined;
+  private request: AbortController | null = null;
+  private lastOk = Date.now();
+  private stopped = false;
+
+  constructor(private link: { id: string; viewer: string }, private onChange: (v: BoardView) => void, private fetcher: typeof fetch = (...a) => fetch(...a)) {}
+
+  private emit(p: Partial<BoardView>) { this.view = { ...this.view, ...p }; this.onChange(this.view); }
+  stop() { this.stopped = true; clearTimeout(this.timer); this.request?.abort(); }
+  pause() { clearTimeout(this.timer); this.request?.abort(); this.request = null; }
+
+  /** Drops any request in flight and asks again right away. */
+  now = async (): Promise<void> => {
+    if (this.stopped) return;
+    this.pause();
+    const ctl = new AbortController();
+    this.request = ctl;
+    const timeout = setTimeout(() => ctl.abort(), 5000);
+    try {
+      const res = await this.fetcher(`/api/rooms/${this.link.id}/board`, {
+        signal: ctl.signal, cache: 'no-store', referrerPolicy: 'no-referrer', credentials: 'omit',
+        headers: { Authorization: `Bearer ${this.link.viewer}`, ...(this.view.snapshot && { 'X-Have-Revision': String(this.view.snapshot.revision) }) },
+      });
+      const json = await res.json();
+      if (this.request !== ctl) return;
+      if (res.status === 403) this.emit({ status: 'invalid' });
+      else if (res.status === 404 && json.error === 'room_not_found') this.emit({ status: 'waiting' });
+      else if (!res.ok) throw new Error('unavailable');
+      else {
+        const r = json as BoardResponse;
+        this.lastOk = Date.now();
+        // No snapshot yet after a restart: keep showing the last board until the phone republishes.
+        if (r.snapshot) this.emit({ snapshot: r.snapshot, status: 'live', phoneAgeMs: r.phoneAgeMs });
+        else this.emit({ status: r.revision > 0 ? 'live' : 'waiting', phoneAgeMs: r.phoneAgeMs });
+      }
+    } catch {
+      if (this.request !== ctl) return;
+      if (Date.now() - this.lastOk > STALE_MS) this.emit({ status: 'reconnecting' });
+    } finally { clearTimeout(timeout); }
+    if (this.request === ctl && !this.stopped) this.timer = setTimeout(this.now, POLL_MS);
+  };
+}

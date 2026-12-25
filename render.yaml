@@ -1,0 +1,13 @@
+services:
+  - type: web
+    name: boardcast
+    runtime: node
+    plan: free
+    numInstances: 1 # rooms live in memory, so run exactly one instance
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: npm start
+    healthCheckPath: /api/health
+    autoDeploy: false # a deploy restarts the server; do it on purpose, not midgame
+    envVars:
+      - key: NODE_VERSION
+        value: "22"

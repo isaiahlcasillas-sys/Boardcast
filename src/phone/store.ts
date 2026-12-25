@@ -1,0 +1,180 @@
+import { produce } from 'immer';
+import { useSyncExternalStore } from 'react';
+import type { PublicSnapshot } from '../../shared/snapshot.ts';
+import { createGame, zoneOf } from '../game/engine.ts';
+import { newReveal, project } from '../game/project.ts';
+import { newId } from '../game/random.ts';
+import type { CardDef, DeckEntry, Game, Pairing, Reveal } from '../game/types.ts';
+import { loadSession, saveSession } from './db.ts';
+import { Syncer, type SyncStatus } from './sync.ts';
+
+const KEY = 'current';
+const MAX_UNDO = 80;
+const MERGE_MS = 1500;
+
+/** Everything on the phone. Private: only project() output is ever sent anywhere. */
+export interface Session {
+  v: 1;
+  deckText: string;
+  deck: DeckEntry[];
+  game: Game | null;
+  /** Previous states share unchanged parts with the current one, so this stays small. */
+  history: { label: string; game: Game }[];
+  /** Outside the undo history, so that undo can never put a dismissed card back on the iPad. */
+  reveals: Reveal[];
+  revision: number;
+  pairing: Pairing | null;
+  grouped: boolean;
+}
+export interface View {
+  loaded: boolean;
+  session: Session;
+  status: SyncStatus;
+  saveFailed: boolean;
+  /** Another tab on this phone took over; this one stops writing. */
+  superseded: boolean;
+  toast: { id: number; text: string } | null;
+}
+
+export const emptySession = (): Session => ({
+  v: 1, deckText: '', deck: [], game: null, history: [], reveals: [], revision: 0, pairing: null, grouped: true,
+});
+
+export class Store {
+  view: View = { loaded: false, session: emptySession(), status: 'connecting', saveFailed: false, superseded: false, toast: null };
+  private listeners = new Set<() => void>();
+  private lastMerge = { key: '', at: 0 };
+  private saving = false;
+  private saveAgain = false;
+  private cached: { session: Session; snapshot: PublicSnapshot } | null = null;
+  readonly sync = new Syncer({
+    pairing: () => this.view.session.pairing,
+    setPairing: (pairing) => this.set({ pairing }),
+    snapshot: () => this.snapshot(),
+    raiseRevision: (r) => { if (r >= this.view.session.revision) this.set({ revision: r + 1 }); },
+    onStatus: (status) => { if (status !== this.view.status) this.patch({ status }); },
+  });
+
+  subscribe = (fn: () => void) => { this.listeners.add(fn); return () => { this.listeners.delete(fn); }; };
+  get = () => this.view;
+  private patch(p: Partial<View>) {
+    this.view = { ...this.view, ...p };
+    this.listeners.forEach((fn) => fn());
+  }
+
+  async load() {
+    let session = emptySession();
+    let saveFailed = false;
+    try {
+      const saved = (await loadSession(KEY)) as Session | undefined;
+      if (saved?.v === 1) session = saved;
+    } catch { saveFailed = true; }
+    this.patch({ loaded: true, session, saveFailed });
+    if (session.game) this.sync.kick();
+  }
+
+  snapshot(): PublicSnapshot | null {
+    const s = this.view.session;
+    if (!s.game) return null;
+    if (this.cached?.session !== s) this.cached = { session: s, snapshot: project(s.game, s.reveals, s.revision, s.grouped) };
+    return this.cached.snapshot;
+  }
+
+  /** Update the session, then save. Private-only changes do not need publishing. */
+  set(p: Partial<Session>) {
+    if (this.view.superseded) return;
+    this.patch({ session: { ...this.view.session, ...p } });
+    void this.save();
+  }
+  private publish(p: Partial<Session>) {
+    this.set({ ...p, revision: this.view.session.revision + 1 });
+    this.sync.kick();
+  }
+
+  private async save() {
+    if (this.saving) { this.saveAgain = true; return; }
+    this.saving = true;
+    do {
+      this.saveAgain = false;
+      try {
+        await saveSession(KEY, this.view.session);
+        if (this.view.saveFailed) this.patch({ saveFailed: false });
+      } catch { this.patch({ saveFailed: true }); }
+    } while (this.saveAgain);
+    this.saving = false;
+  }
+
+  /** One undoable action. Quick repeats with the same merge key count as a single action. */
+  act(label: string, recipe: (g: Game) => void, mergeKey = '') {
+    const { game, history } = this.view.session;
+    if (!game || this.view.superseded) return;
+    const next = produce(game, (d) => { recipe(d as Game); });
+    if (next === game) return;
+    const now = Date.now();
+    const merge = mergeKey !== '' && this.lastMerge.key === mergeKey && now - this.lastMerge.at < MERGE_MS && history.length > 0;
+    this.lastMerge = { key: mergeKey, at: now };
+    this.publish({ game: next, history: merge ? history : [...history, { label, game }].slice(-MAX_UNDO) });
+  }
+  undo() {
+    const { history } = this.view.session;
+    const last = history.at(-1);
+    if (!last) return this.toast('Nothing to undo');
+    this.lastMerge = { key: '', at: 0 };
+    this.publish({ game: last.game, history: history.slice(0, -1) });
+    this.toast(`Undid: ${last.label}. The table may still remember what it saw.`);
+  }
+
+  newGame(deck: DeckEntry[]) {
+    this.publish({ deck, game: createGame(deck), history: [], reveals: [] });
+  }
+  /** Back to deck setup. The pairing survives, so the iPad's link keeps working for the next game. */
+  leaveGame() { this.set({ game: null, history: [], reveals: [] }); }
+  async newBoardLink() {
+    const old = this.view.session.pairing;
+    this.set({ pairing: null });
+    if (old) await this.sync.forget(old);
+    this.sync.kick();
+  }
+
+  reveal(iids: string[]) {
+    const { game, reveals } = this.view.session;
+    if (!game) return;
+    this.publish({ reveals: [...reveals, ...iids.map((i) => newReveal(game, i, zoneOf(game, i), newId()))] });
+  }
+  endReveal(pub?: string) {
+    this.publish({ reveals: pub ? this.view.session.reveals.filter((r) => r.pub !== pub) : [] });
+  }
+  setGrouped(grouped: boolean) { this.publish({ grouped }); }
+
+  /** Swap text-only cards for real data, in the game, its undo history, and the saved deck. */
+  replaceDefs(found: Map<string, CardDef>) {
+    const s = this.view.session;
+    // Keep the old key so existing cards still point at their data.
+    const fix = (d: CardDef) => (found.has(d.key) ? { ...found.get(d.key)!, key: d.key } : d);
+    const patch = (g: Game): Game => ({ ...g, defs: Object.fromEntries(Object.entries(g.defs).map(([k, d]) => [k, fix(d)])) });
+    this.publish({
+      game: s.game && patch(s.game),
+      history: s.history.map((h) => ({ ...h, game: patch(h.game) })),
+      deck: s.deck.map((e) => ({ ...e, def: fix(e.def) })),
+    });
+  }
+
+  private toastTimer: ReturnType<typeof setTimeout> | undefined;
+  dismissToast = () => { if (this.view.toast) this.patch({ toast: null }); };
+  toast(text: string) {
+    clearTimeout(this.toastTimer);
+    this.patch({ toast: { id: Date.now(), text } });
+    this.toastTimer = setTimeout(() => this.patch({ toast: null }), 3500);
+  }
+
+  /** Two controller tabs would overwrite each other, so the newest one wins. */
+  claimTab() {
+    if (typeof BroadcastChannel === 'undefined') return;
+    const channel = new BroadcastChannel('boardcast-controller');
+    channel.postMessage('claim');
+    channel.onmessage = () => { this.sync.stop(); this.patch({ superseded: true }); };
+  }
+}
+
+export const store = new Store();
+export const useStore = () => useSyncExternalStore(store.subscribe, store.get);
