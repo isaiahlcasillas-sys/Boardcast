@@ -13,8 +13,8 @@ const canLead = (d: CardDef) =>
   (/Legendary/.test(d.faces[0].typeLine) && /Creature|Vehicle|Spacecraft/.test(d.faces[0].typeLine))
   || /can be your commander/i.test(d.faces[0].text) || /Background/.test(d.faces[0].typeLine);
 
-export function Setup() {
-  const { session } = useStore();
+export function Setup({ onConnect }: { onConnect: () => void }) {
+  const { session, boardOn } = useStore();
   const [lines, setLines] = useState<ParsedLine[] | null>(null);
   const [defs, setDefs] = useState(new Map<number, CardDef>());
   const [notes, setNotes] = useState(new Map<number, string>());
@@ -67,6 +67,8 @@ export function Setup() {
     return (
       <main className="setup">
         <h1>Boardcast</h1>
+        {boardOn && <p className="status-line synced" role="status"><b>✓ Board connected.</b> Pick a deck and create a game to fill it.</p>}
+        {!boardOn && <button onClick={onConnect}>Connect the board…</button>}
         {last.length > 0 && (
           <section className="panel">
             <h2>Last deck</h2>

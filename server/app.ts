@@ -23,6 +23,8 @@ interface Room {
   phonePoll: number;
   snapshot: PublicSnapshot | null;
   phoneSeen: number;
+  /** When any screen last asked for the board, or 0. */
+  boardSeen: number;
   touched: number;
 }
 
@@ -31,6 +33,8 @@ const MAX_ROOMS = 200;
 const MAX_QUEUE = 60;
 /** How long a board request waits for news, so changes show up at once. */
 const BOARD_HOLD_MS = 900;
+/** Boards ask about once a second while they are open. */
+const BOARD_ON_MS = 8000;
 const PHONE_HOLD_MS = 10_000;
 /** Extra time for the phone to publish a board with an action it has picked up. */
 const CONFIRM_MS = 1500;
@@ -150,7 +154,7 @@ export function createApp({ production = false, moxfield = { userAgent: '' } }: 
     const now = Date.now();
     for (const [key, r] of rooms) if (now - r.touched > DAY) rooms.delete(key);
     if (rooms.size >= MAX_ROOMS) return false;
-    rooms.set(id, { viewerHash: hash(viewer), tableHash: table ? hash(table) : null, actions: new Map(), waiting: new Set(), phonePoll: 0, snapshot: null, phoneSeen: now, touched: now });
+    rooms.set(id, { viewerHash: hash(viewer), tableHash: table ? hash(table) : null, actions: new Map(), waiting: new Set(), phonePoll: 0, snapshot: null, phoneSeen: now, boardSeen: 0, touched: now });
     return true;
   };
 
@@ -176,7 +180,7 @@ export function createApp({ production = false, moxfield = { userAgent: '' } }: 
     const room = withRoom(req, res);
     if (!room) return;
     room.phoneSeen = Date.now();
-    res.json({ revision: room.snapshot?.revision ?? 0 });
+    res.json({ revision: room.snapshot?.revision ?? 0, boardOn: Date.now() - room.boardSeen < BOARD_ON_MS });
   });
 
   api.put('/rooms/:id/board', controllerOnly, express.json({ limit: '1mb' }), (req, res) => {
@@ -211,6 +215,7 @@ export function createApp({ production = false, moxfield = { userAgent: '' } }: 
     const room = withRoom(req, res);
     if (!room) return;
     if (!timingSafeEqual(hash(t), room.viewerHash)) return void res.status(403).json({ error: 'forbidden' });
+    room.boardSeen = Date.now();
     const known = () => !!room.snapshot && req.get('x-have-revision') === String(room.snapshot.revision);
     await hold(room, res, known() ? BOARD_HOLD_MS : 0, () => !known());
     const revision = room.snapshot?.revision ?? 0;

@@ -32,7 +32,8 @@ export function JoinSheet({ secret, onClose }: { secret: string; onClose: () => 
   const connect = async (table: boolean) => {
     setState('busy');
     if (!await store.joinBoard(secret, table)) return setState('failed');
-    store.toast(store.view.session.game ? 'Board connected' : 'Board connected. Now start a game here.');
+    store.sync.kick();
+    if (store.view.session.game) store.toast('Board connected');
     onClose();
   };
   const busy = state === 'busy';
@@ -48,7 +49,7 @@ export function JoinSheet({ secret, onClose }: { secret: string; onClose: () => 
 }
 
 export function PairSheet({ onClose, first = false }: { onClose: () => void; /** Right after choosing "Hand", before there is a game. */ first?: boolean }) {
-  const { session, status } = useStore();
+  const { session, status, boardOn } = useStore();
   const [which, setWhich] = useState<'view' | 'table'>(session.pairing?.table ? 'table' : 'view');
   const [replacing, setReplacing] = useState(false);
   const p = session.pairing;
@@ -57,7 +58,8 @@ export function PairSheet({ onClose, first = false }: { onClose: () => void; /**
 
   return (
     <Sheet title={first ? 'Connect the board' : 'iPad board'} onClose={onClose} footer={first && <button className="primary wide" onClick={onClose}>Continue to my deck</button>}>
-      {session.game || status !== 'synced' ? <p className={`status-line ${status}`}>{STATUS[status].long}</p> : <p>Scan this with your iPad’s Camera app. Your battlefield appears there once you start a game.</p>}
+      {boardOn && !session.game ? <p className="status-line synced" role="status"><b>✓ Board connected.</b> Continue to your deck and start a game to fill it.</p>
+        : session.game || status !== 'synced' ? <p className={`status-line ${status}`}>{STATUS[status].long}</p> : <p>Scan this with your iPad’s Camera app. Your battlefield appears there once you start a game.</p>}
       <LocalWarning />
       {p ? (
         <>
@@ -65,7 +67,7 @@ export function PairSheet({ onClose, first = false }: { onClose: () => void; /**
             <button aria-pressed={which === 'view'} onClick={() => setWhich('view')}>View only</button>
             <button aria-pressed={which === 'table'} onClick={() => setWhich('table')}>Table controls</button>
           </div>
-          {which === 'view' && <LinkShare key={view} link={view} name="board" hint="Anyone with this link can look, and can’t change anything." />}
+          {which === 'view' && <LinkShare first={first} key={view} link={view} name="board" hint="Anyone with this link can look, and can’t change anything." />}
           {which === 'table' && !p.table && (
             <>
               <p>Let your own iPad tap and untap permanents and change counters. Each touch goes to this phone, which applies it and can undo it.</p>
@@ -76,7 +78,7 @@ export function PairSheet({ onClose, first = false }: { onClose: () => void; /**
           {which === 'table' && p.table && (
             <>
               <p><b>Table controls are on.</b> Scan this with your iPad, even if it already shows the board.</p>
-              <LinkShare key={p.table} link={`${view}.${p.table}`} name="table" hint="Keep this link to your own iPad. Give others the view-only one." />
+              <LinkShare first={first} key={p.table} link={`${view}.${p.table}`} name="table" hint="Keep this link to your own iPad. Give others the view-only one." />
               <p className="hint">{window.isSecureContext ? 'This phone stays awake while Boardcast is open. Don’t lock it, or the iPad’s touches can’t be applied.' : 'Set this phone’s Auto-Lock to Never while you play. If it sleeps, the iPad’s touches can’t be applied.'}</p>
               <button onClick={() => store.setTableControls(false)}>Turn off table controls</button>
             </>
@@ -90,17 +92,17 @@ export function PairSheet({ onClose, first = false }: { onClose: () => void; /**
   );
 }
 
-function LinkShare({ link, name, hint }: { link: string; name: 'board' | 'table'; hint: string }) {
+function LinkShare({ link, name, hint, first }: { first: boolean; link: string; name: 'board' | 'table'; hint: string }) {
   const [message, setMessage] = useState('');
   const field = useRef<HTMLInputElement>(null);
   return (
     <div className="share">
       <Qr text={link} alt={`QR code for the ${name} link`} />
       <div>
-        <a className="button primary" href={link} target="_blank" rel="noreferrer">Open board</a>
         <button className="primary" onClick={async () => setMessage(await copy(link, field.current) ? `${name === 'board' ? 'Board' : 'Table'} link copied` : 'Press and hold the link below to copy it')}>Copy {name} link</button>
         {'share' in navigator && <button onClick={() => void navigator.share({ url: link }).catch(() => {})}>Share to iPad</button>}
         <p role="status" className="hint">{message || hint}</p>
+        {!first && <a className="button" href={link} target="_blank" rel="noreferrer">Open the board on this device</a>}
         <input ref={field} aria-label={name === 'board' ? 'Board link' : 'Table link'} readOnly value={link} onFocus={(e) => e.target.select()} />
       </div>
     </div>

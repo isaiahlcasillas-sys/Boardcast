@@ -106,7 +106,7 @@ try {
   // --- Pair through the copied link, in a separate context
   await visible(phone.getByRole('button', { name: /Board: Synced/ }));
   await tap(/Board: Synced/, false);
-  await visible(phone.getByRole('link', { name: 'Open board' }));
+  await visible(phone.getByRole('link', { name: 'Open the board on this device' }));
   const link = await phone.getByLabel('Board link', { exact: true }).inputValue();
   assert.match(link, /\/board#[\w-]{22}\.[\w-]{43}$/);
   await phone.screenshot({ path: `${SHOTS}/phone-pair.png` });

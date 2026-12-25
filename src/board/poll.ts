@@ -4,6 +4,8 @@ export type BoardStatus = 'connecting' | 'live' | 'reconnecting' | 'waiting' | '
 export interface BoardView { snapshot: PublicSnapshot | null; status: BoardStatus; phoneAgeMs: number;
   /** The latest snapshot arrived on joining or after a gap, so nothing in it counts as just played. */
   quiet: boolean;
+  /** The server knows this board and its phone, even if no game has started. */
+  paired: boolean;
 }
 
 export const POLL_MS = 1000;
@@ -19,7 +21,7 @@ export function parseLink(hash: string) {
 
 /** Read-only: one GET at a time, so an old reply can never land on top of a newer one. */
 export class Poller {
-  view: BoardView = { snapshot: null, status: 'connecting', phoneAgeMs: 0, quiet: true };
+  view: BoardView = { snapshot: null, status: 'connecting', phoneAgeMs: 0, quiet: true, paired: false };
   private timer: ReturnType<typeof setTimeout> | undefined;
   private request: AbortController | null = null;
   private lastOk = Date.now();
@@ -49,7 +51,7 @@ export class Poller {
       const json = await res.json();
       if (this.request !== ctl) return;
       if (res.status === 403) this.emit({ status: 'invalid' });
-      else if (res.status === 404 && json.error === 'room_not_found') this.emit({ status: 'waiting' });
+      else if (res.status === 404 && json.error === 'room_not_found') this.emit({ status: 'waiting', paired: false });
       else if (!res.ok) throw new Error('unavailable');
       else {
         const r = json as BoardResponse;
@@ -57,8 +59,8 @@ export class Poller {
         const quiet = this.view.status !== 'live' || Date.now() - this.lastOk > STALE_MS;
         this.lastOk = Date.now();
         // No snapshot yet after a restart: keep showing the last board until the phone republishes.
-        if (r.snapshot) this.emit({ snapshot: r.snapshot, status: 'live', phoneAgeMs: r.phoneAgeMs, quiet });
-        else this.emit({ status: r.revision > 0 ? 'live' : 'waiting', phoneAgeMs: r.phoneAgeMs });
+        if (r.snapshot) this.emit({ snapshot: r.snapshot, status: 'live', phoneAgeMs: r.phoneAgeMs, quiet, paired: true });
+        else this.emit({ status: r.revision > 0 ? 'live' : 'waiting', phoneAgeMs: r.phoneAgeMs, paired: true });
       }
     } catch {
       if (this.request !== ctl) return;

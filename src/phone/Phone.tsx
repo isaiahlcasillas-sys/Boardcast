@@ -71,7 +71,7 @@ export function Phone({ justChosen }: { justChosen: boolean }) {
   return (
     <>
       {saveFailed && <div className="warn-bar" role="alert">This phone isn’t saving the game. Don’t reload. Turn off Private Browsing or free up storage.</div>}
-      {session.game ? <Game /> : <Setup />}
+      {session.game ? <Game /> : <Setup onConnect={() => setShowCode(true)} />}
       {joining ? <JoinSheet key={joining} secret={joining} onClose={() => { history.replaceState(null, '', '/'); setJoining(''); }} />
         : showCode && <PairSheet first onClose={() => setShowCode(false)} />}
       {toast && <div className="toast" role="status" key={toast.id}>{toast.text}</div>}

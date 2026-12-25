@@ -45,7 +45,10 @@ try {
     await visible(phone.getByRole('dialog').getByText('This phone is your hand.'));
     await phone.screenshot({ path: `${SHOTS}/join-phone.png` });
     await button(phone, 'Connect with table controls').tap();
-    await visible(ipad.getByRole('heading', { name: 'Waiting for the board' }));
+    await visible(ipad.getByRole('heading', { name: 'Connected to your phone' }));
+    await visible(phone.getByRole('status').getByText('Board connected.'));
+    await ipad.screenshot({ path: `${SHOTS}/connected-ipad.png` });
+    await phone.screenshot({ path: `${SHOTS}/connected-phone.png` });
     await demo(phone);
     await visible(ipad.locator(CARD));
     await visible(button(ipad, 'Lock board'));
@@ -79,12 +82,35 @@ try {
     await button(phone, 'Table controls').tap(); await button(phone, 'Enable table controls').tap();
     const link = await phone.getByLabel('Table link', { exact: true }).inputValue();
     await ipad.goto(link);
-    await visible(ipad.getByRole('heading', { name: 'Waiting for the board' }));
+    await visible(ipad.getByRole('heading', { name: 'Connected to your phone' }));
+    await visible(phone.getByRole('dialog').getByText('Board connected.'));
     await button(phone, 'Continue to my deck').tap();
     await demo(phone);
     await visible(ipad.locator(CARD));
     await visible(button(ipad, 'Lock board'));
     step('hand first: the iPad scans the phone and shows the board once a game starts');
+  }
+  { // --- Ways to end up on the wrong screen
+    const { ipad, phone } = await devices();
+    await ipad.goto(BASE); await ipad.getByRole('button', { name: /^Board/ }).tap();
+    const secret = await ipad.evaluate(() => sessionStorage.getItem('boardcast-join'));
+    await phone.goto(BASE);
+    await visible(phone.getByRole('heading', { name: 'What is this device?' }));
+    await phone.evaluate((h) => { location.hash = h; }, `#join.${secret}`);
+    await button(phone, 'Connect view only').tap();
+    await visible(ipad.getByRole('heading', { name: 'Connected to your phone' }));
+    step('a code opened in a tab that is still asking connects too');
+    await button(phone, 'Use this device as the board instead').tap(); // by mistake
+    await visible(phone.getByAltText('QR code that connects a phone to this board'));
+    await button(phone, 'Use this device for my hand instead').tap();
+    await visible(phone.getByRole('status').getByText('Board connected.'));
+    await phone.goto(ipad.url());
+    await phone.reload();
+    await visible(phone.getByRole('heading', { name: 'This device is your hand' }));
+    await button(phone, 'Back to my hand').tap();
+    await demo(phone);
+    await visible(ipad.locator(CARD));
+    step('a phone showing the board by mistake says so and leads back to the hand');
   }
   console.log('\nPairing test passed.');
 } finally {

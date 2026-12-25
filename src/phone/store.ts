@@ -39,6 +39,8 @@ export interface View {
   loaded: boolean;
   session: Session;
   status: SyncStatus;
+  /** A screen is showing this phone's board. */
+  boardOn: boolean;
   saveFailed: boolean;
   /** Another tab on this phone took over; this one stops writing. */
   superseded: boolean;
@@ -50,7 +52,7 @@ export const emptySession = (): Session => ({
 });
 
 export class Store {
-  view: View = { loaded: false, session: emptySession(), status: 'connecting', saveFailed: false, superseded: false, toast: null };
+  view: View = { loaded: false, session: emptySession(), status: 'connecting', boardOn: false, saveFailed: false, superseded: false, toast: null };
   private listeners = new Set<() => void>();
   private lastMerge = { key: '', at: 0 };
   private saving = false;
@@ -62,6 +64,7 @@ export class Store {
     snapshot: () => this.snapshot(),
     raiseRevision: (r) => { if (r >= this.view.session.revision) this.set({ revision: r + 1 }); },
     onStatus: (status) => { if (status !== this.view.status) this.patch({ status }); },
+    onBoard: (boardOn) => { if (boardOn !== this.view.boardOn) this.patch({ boardOn }); },
   });
 
   readonly inbox = new Inbox({

@@ -30,6 +30,11 @@ export function setRole(role: Role) {
   write(ROLE, role);
   history.replaceState(null, '', role === 'board' ? '/board' : '/');
 }
+export const isHand = () => read(ROLE) === 'hand';
+/** Back to showing a code. A new one, so that an earlier phone can't answer it. */
+export function forgetBoard() {
+  try { localStorage.removeItem(LINK); sessionStorage.removeItem(JOIN); } catch { /* nothing was saved */ }
+}
 export function switchTo(role: Role) { write(ROLE, role); location.assign(role === 'board' ? '/board' : '/'); }
 
 /** Kept for this tab, so a reload shows the same code. */

@@ -10,9 +10,13 @@ export interface SyncHost {
   /** The server holds a newer revision than this phone; continue numbering after it. */
   raiseRevision(serverRevision: number): void;
   onStatus(s: SyncStatus): void;
+  /** Whether a screen is showing this phone's board right now. */
+  onBoard?(on: boolean): void;
 }
 
 const HEARTBEAT_MS = 5000;
+/** Before the first game, so that a newly connected board shows up quickly. */
+const PAIRING_MS = 1500;
 const RETRY_MS = 2000;
 
 /**
@@ -65,9 +69,10 @@ export class Syncer {
       this.host.onStatus('offline');
       delay = RETRY_MS;
     }
+    if (delay === HEARTBEAT_MS && !this.host.snapshot()) delay = PAIRING_MS;
     this.busy = false;
     if (this.stopped) return;
-    if (this.again && delay === HEARTBEAT_MS) this.kick();
+    if (this.again && delay !== RETRY_MS) this.kick();
     else this.timer = setTimeout(this.kick, delay);
   }
 
@@ -107,6 +112,7 @@ export class Syncer {
       }
       if (status === 409) { this.host.raiseRevision(json.revision); continue; }
       if (status !== 200) { this.host.onStatus('rejected'); return; }
+      if (typeof json.boardOn === 'boolean') this.host.onBoard?.(json.boardOn);
       this.acked = json.revision;
       const latest = this.host.snapshot();
       if (latest && latest.revision < this.acked) { this.host.raiseRevision(this.acked); continue; }

@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import type { PublicCard, PublicSnapshot } from '../../shared/snapshot.ts';
+import { forgetBoard, isHand, switchTo } from '../device.ts';
 import { CardArt, CardBack, RulesText } from '../ui/CardArt.tsx';
 import { keepAwake } from '../ui/wake.ts';
 import { Connect } from './Connect.tsx';
@@ -16,7 +17,7 @@ const everyCard = (s: PublicSnapshot) => [...s.battlefield, ...s.pending, ...s.c
 
 export function Board() {
   const link = useMemo(() => parseLink(location.hash), []);
-  const [view, setView] = useState<BoardView>({ snapshot: null, status: 'connecting', phoneAgeMs: 0, quiet: true });
+  const [view, setView] = useState<BoardView>({ snapshot: null, status: 'connecting', phoneAgeMs: 0, quiet: true, paired: false });
   const [enlarged, setEnlarged] = useState('');
   const [pile, setPile] = useState<'graveyard' | 'exile' | null>(null);
   const [revealHidden, setRevealHidden] = useState('');
@@ -67,11 +68,23 @@ export function Board() {
 
   if (!link) return <Connect title="This is the board" />;
   if (!s && view.status === 'invalid') return <Connect title="This board link no longer works" />;
-  if (!s) {
+  if (!s && isHand()) {
     return (
       <main className="notice">
-        <h1>Waiting for the board</h1>
-        <p>{view.status === 'reconnecting' ? 'Reconnecting to the server…' : 'It appears here once the phone has started a game.'}</p>
+        <h1>This device is your hand</h1>
+        <p>You opened the board link here, but the board belongs on your other screen.</p>
+        <button className="primary" onClick={() => switchTo('hand')}>Back to my hand</button>
+        <button onClick={() => switchTo('board')}>Make this device the board</button>
+      </main>
+    );
+  }
+  if (!s) {
+    const ready = view.paired && view.phoneAgeMs < PHONE_AWAKE_MS;
+    return (
+      <main className="notice connect">
+        <h1>{view.status === 'reconnecting' ? 'Reconnecting to the server…' : ready ? '✓ Connected to your phone' : view.status === 'connecting' ? 'Connecting…' : 'Waiting for your phone'}</h1>
+        <p>{ready ? 'Now, on the phone: import your deck and tap Create game. Your battlefield then appears here by itself.' : 'Open Boardcast on the phone that is your hand. This screen connects by itself.'}</p>
+        {!ready && <button onClick={() => { forgetBoard(); location.assign('/board'); }}>Show a new code to scan</button>}
       </main>
     );
   }
