@@ -26,6 +26,7 @@ input, textarea { font: inherit; font-size: 16px; color: var(--text); background
 .wide { width: 100%; }
 .notice { min-height: 100dvh; display: grid; place-content: center; gap: 16px; padding: 24px; text-align: center; justify-items: center; }
 .notice p { max-width: 34em; color: var(--dim); }
+.connect ol { text-align: left; max-width: 34em; padding-left: 1.4em; display: grid; gap: 10px; font-size: 19px; } .connect b { overflow-wrap: anywhere; } .connect input { max-width: 34em; }
 
 /* Card faces */
 .art { position: relative; aspect-ratio: 5 / 7; border-radius: 5%/3.6%; overflow: hidden; background: #efe8d6; color: #17130b; text-align: left; width: 100%; }

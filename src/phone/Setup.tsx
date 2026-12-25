@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState } from 'react';
 import { moxfieldId, moxfieldUrl } from '../../shared/moxfield.ts';
+import { isTablet, useAsBoard } from '../device.ts';
 import { DEMO_DECK } from '../game/demo.ts';
 import { deckLines, loadMoxfield, problemText } from '../game/moxfield.ts';
 import { parseCardText, parseDeck, type ParsedLine } from '../game/parse.ts';
@@ -66,6 +67,7 @@ export function Setup() {
     return (
       <main className="setup">
         <h1>Boardcast</h1>
+        {isTablet() && <button onClick={useAsBoard}>Use this device as the board</button>}
         {last.length > 0 && (
           <section className="panel">
             <h2>Last deck</h2>

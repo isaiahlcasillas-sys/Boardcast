@@ -1,4 +1,5 @@
 import { moxfieldUrl } from '../../shared/moxfield.ts';
+import { isTablet, useAsBoard } from '../device.ts';
 import { useState } from 'react';
 import { createTokens, defOf, draw, mill, shuffleLibrary, TOKEN_PRESETS } from '../game/engine.ts';
 import { lookup } from '../game/scryfall.ts';
@@ -123,6 +124,7 @@ export function MenuSheet({ onClose }: { onClose: () => void }) {
       <button onClick={() => setAsking('restart')}>New game, same deck…</button>
       <button onClick={() => setAsking('leave')}>Change deck…</button>
       {session.source.moxfield && <a className="button" href={moxfieldUrl(session.source.moxfield)} target="_blank" rel="noreferrer">Open deck in Moxfield</a>}
+      {isTablet() && <button onClick={useAsBoard}>Use this device as the board</button>}
       <h3>Last actions</h3>
       <p className="hint">Private to this phone. Undo goes back one at a time.</p>
       <ol className="lines">{session.history.slice(-10).reverse().map((h, i) => <li key={i}>{h.label}</li>)}</ol>

@@ -92,6 +92,8 @@ That link is **view only**, which is right for anyone else's screen. To play on 
 
 Both links work for later games. **Turn off table controls** cancels the second one, and **Make a new board link** cancels both.
 
+You can open the app on either device first. An iPad always starts as the board: it shows how to connect, and after the first time it goes straight back to its last board. To run the controller on an iPad instead, open the address with `/?controller` at the end; the game menu has a button to switch back.
+
 ## Playing on the iPad
 
 - **Touch a card** to tap or untap it. In a pile, that's one card per touch. **Read** opens it instead.
@@ -117,7 +119,7 @@ Don't use a Private Browsing tab on the phone: the game is stored in Safari and 
 - The phone keeps the private game in IndexedDB. `src/game/project.ts` builds the public board field by field, and `shared/snapshot.ts` makes the server reject anything with a missing or extra field.
 - A face-down card is sent with a fixed label and a random ID that changes whenever the card moves, so it can't be traced.
 - Link keys come after `#`, which browsers don't send in requests or referrers. The board key can only read. The table key can only ask for taps, untaps and counter changes, and is refused everywhere else. The phone's key can only write, and the room ID is derived from it, so someone with the board link can't take over the room after a restart.
-- The iPad stores only card positions, under random IDs, and whether it's locked.
+- The iPad stores only its board link, card positions under random IDs, and whether it's locked.
 - Rooms live in server memory for up to a day after last use. There is no database, analytics or request logging. A Moxfield import passes through the server without being stored or logged, and the iPad never gets the deck link, name or list. Card lookups go straight from the phone to Scryfall, and both devices load images from Scryfall.
 
 ## Browser tests

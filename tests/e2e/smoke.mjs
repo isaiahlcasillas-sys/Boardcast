@@ -43,6 +43,7 @@ const browser = await pw[process.env.BROWSER ?? 'chromium'].launch();
 try {
   const phoneCtx = await browser.newContext({ ...pw.devices['iPhone 13'], defaultBrowserType: undefined });
   const boardCtx = await browser.newContext({ viewport: { width: 1180, height: 820 }, hasTouch: true, isMobile: true });
+  await boardCtx.addInitScript(() => Object.defineProperty(navigator, 'maxTouchPoints', { get: () => 5 })); // as on an iPad
   const phone = await phoneCtx.newPage();
   const board = await boardCtx.newPage();
   for (const c of [phoneCtx, boardCtx]) c.setDefaultTimeout(8000);
@@ -114,7 +115,9 @@ try {
   await sheet.getByLabel('Close').tap();
   await board.goto(link);
   await visible(on('Eriette, the Beguiler'));
-  assert.equal(await boardCtx.storageState().then((s) => s.origins.length + s.cookies.length), 0, 'the iPad stores nothing until the board is arranged');
+  const kept = await boardCtx.storageState();
+  assert.equal(kept.cookies.length, 0);
+  assert.deepEqual(kept.origins.flatMap((o) => o.localStorage), [{ name: 'boardcast-board-link', value: new URL(link).hash }], 'the iPad stores only its board link');
   step('board opens from the link in a separate browser');
 
   // --- Draw and search privately
