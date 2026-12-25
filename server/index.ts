@@ -7,7 +7,7 @@ import { createApp } from './app.ts';
 
 const dev = process.argv.includes('--dev');
 const port = Number(process.env.PORT) || 3000;
-const { app } = createApp({ production: !dev });
+const { app } = createApp({ production: !dev, moxfield: { userAgent: process.env.MOXFIELD_USER_AGENT?.trim() ?? '' } });
 const server = createServer(app);
 
 if (dev) {

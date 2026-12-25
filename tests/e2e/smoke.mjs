@@ -78,7 +78,7 @@ try {
 
   // --- Import and review
   await phone.goto(BASE);
-  await phone.getByLabel('Paste your deck').fill(DECK);
+  await phone.getByLabel('Paste deck export', { exact: true }).fill(DECK);
   await tap('Import deck');
   await visible(phone.getByText('No card called “Arcane Sigent” was found'));
   await visible(phone.getByText('Commander decks have exactly 100 cards. You can still start with 39.'));

@@ -65,6 +65,20 @@ Free Render services sleep after about 15 minutes without traffic and take aroun
 
 A game started on the LAN address doesn't carry over to the hosted address, because Safari stores them separately. Import your deck on the address you'll play on.
 
+## Importing from Moxfield
+
+Copy the deck's link in Safari, paste it under **Moxfield link**, and tap **Import from Moxfield**.
+
+One-step import needs access approved by Moxfield, which gives each approved app its own User-Agent. Until the server has one, use the other way: in Moxfield choose **Export → Copy for Moxfield**, then paste under **Paste deck export**. If the export doesn't mark your commander, pick it on the next screen. Private decks always need the export.
+
+Once Moxfield approves you, add the User-Agent in Render under **Environment** as `MOXFIELD_USER_AGENT`, exactly as they sent it, and redeploy. Treat it like a password: don't put it in this repository. At home, set it when you start the server:
+
+```bash
+MOXFIELD_USER_AGENT='what Moxfield sent you' npm start
+```
+
+The deck's link is saved with it on the phone. **Open deck in Moxfield** is in the game menu and on the import screen.
+
 ## Pairing
 
 1. On the phone, import a deck and tap **Create game**.
@@ -104,7 +118,7 @@ Don't use a Private Browsing tab on the phone: the game is stored in Safari and 
 - A face-down card is sent with a fixed label and a random ID that changes whenever the card moves, so it can't be traced.
 - Link keys come after `#`, which browsers don't send in requests or referrers. The board key can only read. The table key can only ask for taps, untaps and counter changes, and is refused everywhere else. The phone's key can only write, and the room ID is derived from it, so someone with the board link can't take over the room after a restart.
 - The iPad stores only card positions, under random IDs, and whether it's locked.
-- Rooms live in server memory for up to a day after last use. There is no database, analytics or request logging. Card lookups go straight from the phone to Scryfall, and both devices load images from Scryfall.
+- Rooms live in server memory for up to a day after last use. There is no database, analytics or request logging. A Moxfield import passes through the server without being stored or logged, and the iPad never gets the deck link, name or list. Card lookups go straight from the phone to Scryfall, and both devices load images from Scryfall.
 
 ## Browser tests
 

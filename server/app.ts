@@ -1,7 +1,9 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import { ACTION_TTL_MS, isRefusals, isTableAction, type TableAction, type TableResult } from '../shared/actions.ts';
+import { isDeckId, type MoxfieldError } from '../shared/moxfield.ts';
 import { isPublicSnapshot, type PublicSnapshot } from '../shared/snapshot.ts';
+import { moxfieldClient, type MoxfieldAccess } from './moxfield.ts';
 
 interface Queued {
   action: TableAction;
@@ -43,7 +45,10 @@ export const roomIdFor = (controller: string) => hash(`room:${controller}`).toSt
 
 const isTableToken = (v: unknown): v is string => v === '' || (typeof v === 'string' && TOKEN.test(v));
 
-export function createApp({ production = false } = {}) {
+const STATUS: Record<MoxfieldError, number> = { no_access: 503, refused: 502, not_found: 404, busy: 429, unreachable: 502, unreadable: 502 };
+const IMPORTS_PER_MINUTE = 6;
+
+export function createApp({ production = false, moxfield = { userAgent: '' } }: { production?: boolean; moxfield?: MoxfieldAccess } = {}) {
   const rooms = new Map<string, Room>();
   const app = express();
   app.disable('x-powered-by');
@@ -68,6 +73,24 @@ export function createApp({ production = false } = {}) {
   app.use('/api', api);
   api.use((_req, res, next) => { res.setHeader('Cache-Control', 'no-store'); next(); });
   api.get('/health', (_req, res) => { res.json({ ok: true }); });
+
+  // --- Deck import. Passes the deck through to the phone; nothing is kept, and rooms never see it.
+
+  const loadDeck = moxfieldClient(moxfield);
+  let imports = new Map<string, number>();
+  let minute = 0;
+  // The ID travels in the body, because hosts log request paths and an unlisted deck's link is private.
+  api.post('/moxfield', express.json({ limit: '1kb' }), async (req, res) => {
+    const id: unknown = req.body?.id;
+    if (!isDeckId(id)) return void res.status(400).json({ error: 'not_found' });
+    const now = Math.floor(Date.now() / 60_000);
+    if (now !== minute) { minute = now; imports = new Map(); }
+    const used = (imports.get(req.ip ?? '') ?? 0) + 1;
+    imports.set(req.ip ?? '', used);
+    const result = moxfield.userAgent && used > IMPORTS_PER_MINUTE ? 'busy' : await loadDeck(id);
+    if (typeof result === 'string') return void res.status(STATUS[result]).json({ error: result });
+    res.json(result);
+  });
 
   const bearer = (req: Request) => /^Bearer ([\w-]{43})$/.exec(req.get('authorization') ?? '')?.[1] ?? '';
 

@@ -63,4 +63,6 @@ export interface Destination {
 
 export interface Reveal { pub: string; def: string; face: number; from: Zone; entered: number }
 export interface Pairing { id: string; controller: string; viewer: string; /** Present while table controls are on. */ table?: string }
+/** Where the deck came from. Private: stays on the phone. */
+export interface DeckSource { name: string; /** A Moxfield deck ID, or ''. */ moxfield: string }
 export interface DeckEntry { def: CardDef; qty: number; commander: boolean }

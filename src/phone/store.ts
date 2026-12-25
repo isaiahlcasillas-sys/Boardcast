@@ -5,7 +5,8 @@ import type { PublicSnapshot } from '../../shared/snapshot.ts';
 import { applyTableAction, createGame, zoneOf } from '../game/engine.ts';
 import { newReveal, project } from '../game/project.ts';
 import { newId, newToken } from '../game/random.ts';
-import type { CardDef, DeckEntry, Game, Pairing, Reveal } from '../game/types.ts';
+import type { ImportProblem } from '../game/moxfield.ts';
+import type { CardDef, DeckEntry, DeckSource, Game, Pairing, Reveal } from '../game/types.ts';
 import { loadSession, saveSession } from './db.ts';
 import { Inbox } from './inbox.ts';
 import { Syncer, type SyncStatus } from './sync.ts';
@@ -19,6 +20,10 @@ export interface Session {
   v: 1;
   deckText: string;
   deck: DeckEntry[];
+  source: DeckSource;
+  /** Kept while importing, because iOS may reload this page while the player is in Moxfield. */
+  linkText: string;
+  linkProblem: ImportProblem | '';
   game: Game | null;
   /** Previous states share unchanged parts with the current one, so this stays small. */
   history: { label: string; game: Game }[];
@@ -41,7 +46,7 @@ export interface View {
 }
 
 export const emptySession = (): Session => ({
-  v: 1, deckText: '', deck: [], game: null, history: [], reveals: [], revision: 0, pairing: null, grouped: true, applied: [],
+  v: 1, deckText: '', deck: [], source: { name: '', moxfield: '' }, linkText: '', linkProblem: '', game: null, history: [], reveals: [], revision: 0, pairing: null, grouped: true, applied: [],
 });
 
 export class Store {
@@ -161,8 +166,9 @@ export class Store {
     this.toast(`Undid: ${last.label}. The table may still remember what it saw.`);
   }
 
-  newGame(deck: DeckEntry[]) {
-    this.publish({ deck, game: createGame(deck), history: [], reveals: [] });
+  /** Starting again with the same deck keeps its source. */
+  newGame(deck: DeckEntry[], source: DeckSource = this.view.session.source) {
+    this.publish({ deck, source, linkText: '', linkProblem: '', game: createGame(deck), history: [], reveals: [] });
     this.inbox.kick();
   }
   /** Back to deck setup. The pairing survives, so the iPad's link keeps working for the next game. */
