@@ -1,6 +1,7 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import { ACTION_TTL_MS, isRefusals, isTableAction, type TableAction, type TableResult } from '../shared/actions.ts';
+import { isBoardLink } from '../shared/join.ts';
 import { isDeckId, type MoxfieldError } from '../shared/moxfield.ts';
 import { isPublicSnapshot, type PublicSnapshot } from '../shared/snapshot.ts';
 import { moxfieldClient, type MoxfieldAccess } from './moxfield.ts';
@@ -93,6 +94,35 @@ export function createApp({ production = false, moxfield = { userAgent: '' } }: 
   });
 
   const bearer = (req: Request) => /^Bearer ([\w-]{43})$/.exec(req.get('authorization') ?? '')?.[1] ?? '';
+
+  // --- Board-first pairing: see shared/join.ts. Links wait here briefly, and only until collected.
+
+  const JOIN_MS = 2 * 60_000;
+  const joins = new Map<string, { link: string; until: number }>();
+  const joinKey = (req: Request, res: Response) => {
+    const now = Date.now();
+    for (const [key, j] of joins) if (j.until < now) joins.delete(key);
+    const t = bearer(req);
+    if (!t) res.status(403).json({ error: 'forbidden' });
+    return t && hash(t).toString('base64url');
+  };
+  api.put('/join', express.json({ limit: '1kb' }), (req, res) => {
+    const key = joinKey(req, res);
+    if (!key) return;
+    const link: unknown = req.body?.link;
+    if (!isBoardLink(link)) return void res.status(400).json({ error: 'invalid' });
+    if (!joins.has(key) && joins.size >= MAX_ROOMS) return void res.status(503).json({ error: 'server_full' });
+    joins.set(key, { link, until: Date.now() + JOIN_MS });
+    res.json({ ok: true });
+  });
+  api.get('/join', (req, res) => {
+    const key = joinKey(req, res);
+    if (!key) return;
+    const found = joins.get(key);
+    // Kept a little longer, in case this reply gets lost.
+    if (found) found.until = Math.min(found.until, Date.now() + 10_000);
+    res.json({ link: found?.link ?? null });
+  });
 
   /** Authenticate before the body is parsed, so strangers cannot make the server read big payloads. */
   const controllerOnly = (req: Request, res: Response, next: NextFunction) => {

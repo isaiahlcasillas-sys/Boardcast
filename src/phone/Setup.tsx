@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from 'react';
 import { moxfieldId, moxfieldUrl } from '../../shared/moxfield.ts';
-import { isTablet, useAsBoard } from '../device.ts';
+import { switchTo } from '../device.ts';
 import { DEMO_DECK } from '../game/demo.ts';
 import { deckLines, loadMoxfield, problemText } from '../game/moxfield.ts';
 import { parseCardText, parseDeck, type ParsedLine } from '../game/parse.ts';
@@ -67,7 +67,6 @@ export function Setup() {
     return (
       <main className="setup">
         <h1>Boardcast</h1>
-        {isTablet() && <button onClick={useAsBoard}>Use this device as the board</button>}
         {last.length > 0 && (
           <section className="panel">
             <h2>Last deck</h2>
@@ -97,6 +96,7 @@ export function Setup() {
           placeholder={'Commander\n1 Eriette, the Beguiler\n\nDeck\n1 Sol Ring (CMM) 410\n36 Forest'} autoCapitalize="off" autoCorrect="off" spellCheck={false} />
         <button className="primary" disabled={!session.deckText.trim()} onClick={() => (moxfieldId(session.deckText) ? void importLink(session.deckText) : start(session.deckText, { name: '', moxfield: linkId }))}>Import deck</button>
         <button onClick={() => { store.set({ deckText: DEMO_DECK }); start(DEMO_DECK, { name: 'Demo deck', moxfield: '' }); }}>Try the demo deck</button>
+        <button onClick={() => switchTo('board')}>Use this device as the board instead</button>
       </main>
     );
   }

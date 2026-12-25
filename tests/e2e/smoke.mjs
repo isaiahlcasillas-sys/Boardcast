@@ -42,8 +42,8 @@ await startServer();
 const browser = await pw[process.env.BROWSER ?? 'chromium'].launch();
 try {
   const phoneCtx = await browser.newContext({ ...pw.devices['iPhone 13'], defaultBrowserType: undefined });
+  await phoneCtx.addInitScript(() => { try { localStorage.setItem('boardcast-role', 'hand'); } catch { /* blank page */ } });
   const boardCtx = await browser.newContext({ viewport: { width: 1180, height: 820 }, hasTouch: true, isMobile: true });
-  await boardCtx.addInitScript(() => Object.defineProperty(navigator, 'maxTouchPoints', { get: () => 5 })); // as on an iPad
   const phone = await phoneCtx.newPage();
   const board = await boardCtx.newPage();
   for (const c of [phoneCtx, boardCtx]) c.setDefaultTimeout(8000);
@@ -117,7 +117,7 @@ try {
   await visible(on('Eriette, the Beguiler'));
   const kept = await boardCtx.storageState();
   assert.equal(kept.cookies.length, 0);
-  assert.deepEqual(kept.origins.flatMap((o) => o.localStorage), [{ name: 'boardcast-board-link', value: new URL(link).hash }], 'the iPad stores only its board link');
+  assert.deepEqual(Object.fromEntries(kept.origins.flatMap((o) => o.localStorage).map((x) => [x.name, x.value])), { 'boardcast-role': 'board', 'boardcast-board-link': new URL(link).hash }, 'the iPad stores only its role and link');
   step('board opens from the link in a separate browser');
 
   // --- Draw and search privately

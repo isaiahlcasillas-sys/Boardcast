@@ -18,6 +18,7 @@ const visible = (l) => l.first().waitFor({ state: 'visible' });
 try {
   for (let i = 0; i < 100 && !(await fetch(`${BASE}/api/health`).then((r) => r.ok, () => false)); i++) await new Promise((r) => setTimeout(r, 50));
   const phoneCtx = await browser.newContext({ ...pw.devices['iPhone 13'], defaultBrowserType: undefined });
+  await phoneCtx.addInitScript(() => { try { localStorage.setItem('boardcast-role', 'hand'); } catch { /* blank page */ } });
   const boardCtx = await browser.newContext({ viewport: { width: 1180, height: 820 }, hasTouch: true });
   for (const c of [phoneCtx, boardCtx]) c.setDefaultTimeout(8000);
   const phone = await phoneCtx.newPage();

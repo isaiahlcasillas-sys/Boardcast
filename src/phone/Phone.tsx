@@ -1,5 +1,7 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
+import { joinSecret } from '../../shared/join.ts';
 import { Game } from './Game.tsx';
+import { JoinSheet, PairSheet } from './Pair.tsx';
 import { Setup } from './Setup.tsx';
 import { keepAwake } from '../ui/wake.ts';
 import { store, useStore } from './store.ts';
@@ -26,8 +28,13 @@ function trackKeyboard() {
   document.addEventListener('focusout', () => setTimeout(update, 50));
 }
 
-export function Phone() {
+export function Phone({ justChosen }: { justChosen: boolean }) {
+  const [joining, setJoining] = useState(() => joinSecret(location.hash));
+  const [showCode, setShowCode] = useState(justChosen);
   const { loaded, session, superseded, saveFailed, toast } = useStore();
+
+  // The board's code needs a room, which otherwise waits for the first game.
+  useEffect(() => { if (loaded && showCode) store.sync.kick(); }, [loaded, showCode]);
 
   // The phone has to be awake to apply the iPad's touches.
   const awake = !!session.game && !!session.pairing?.table && !superseded;
@@ -39,6 +46,7 @@ export function Phone() {
     trackKeyboard();
     store.claimTab();
     void store.load();
+    window.addEventListener('hashchange', () => { if (joinSecret(location.hash)) setJoining(joinSecret(location.hash)); });
     const wake = () => { if (document.visibilityState === 'visible' && store.view.session.game) store.connect(); };
     document.addEventListener('visibilitychange', wake);
     window.addEventListener('online', wake);
@@ -64,6 +72,8 @@ export function Phone() {
     <>
       {saveFailed && <div className="warn-bar" role="alert">This phone isn’t saving the game. Don’t reload. Turn off Private Browsing or free up storage.</div>}
       {session.game ? <Game /> : <Setup />}
+      {joining ? <JoinSheet key={joining} secret={joining} onClose={() => { history.replaceState(null, '', '/'); setJoining(''); }} />
+        : showCode && <PairSheet first onClose={() => setShowCode(false)} />}
       {toast && <div className="toast" role="status" key={toast.id}>{toast.text}</div>}
     </>
   );

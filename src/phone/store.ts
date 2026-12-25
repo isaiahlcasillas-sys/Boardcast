@@ -71,6 +71,23 @@ export class Store {
   /** On load, on resume, and when the network returns. */
   connect() { this.sync.kick(); this.inbox.kick(); }
 
+  /** Gives a board that showed its code (see shared/join.ts) this phone's board link. */
+  async joinBoard(secret: string, table: boolean): Promise<boolean> {
+    this.sync.kick();
+    for (let i = 0; !this.view.session.pairing && i < 50; i++) await new Promise((r) => setTimeout(r, 200));
+    if (table && !this.view.session.pairing?.table) this.setTableControls(true);
+    const p = this.view.session.pairing;
+    if (!p) return false;
+    try {
+      const res = await fetch('/api/join', {
+        method: 'PUT', cache: 'no-store', referrerPolicy: 'no-referrer', credentials: 'omit', signal: AbortSignal.timeout(10_000),
+        headers: { Authorization: `Bearer ${secret}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ link: `#${p.id}.${p.viewer}${table ? `.${p.table}` : ''}` }),
+      });
+      return res.ok;
+    } catch { return false; }
+  }
+
   setTableControls(on: boolean) {
     const p = this.view.session.pairing;
     if (!p) return;
@@ -112,7 +129,7 @@ export class Store {
       if (saved?.v === 1) session = { ...emptySession(), ...saved };
     } catch { saveFailed = true; }
     this.patch({ loaded: true, session, saveFailed });
-    if (session.game) this.connect();
+    if (session.game || session.pairing) this.connect();
   }
 
   snapshot(): PublicSnapshot | null {

@@ -26,7 +26,8 @@ input, textarea { font: inherit; font-size: 16px; color: var(--text); background
 .wide { width: 100%; }
 .notice { min-height: 100dvh; display: grid; place-content: center; gap: 16px; padding: 24px; text-align: center; justify-items: center; }
 .notice p { max-width: 34em; color: var(--dim); }
-.connect ol { text-align: left; max-width: 34em; padding-left: 1.4em; display: grid; gap: 10px; font-size: 19px; } .connect b { overflow-wrap: anywhere; } .connect input { max-width: 34em; }
+.connect p { font-size: 19px; } .connect input { max-width: 34em; margin: 8px 0; } .connect details[open] { display: grid; gap: 8px; width: min(34em, 100%); } .connect summary { padding: 12px; }
+.choose button { display: grid; gap: 4px; width: min(26em, 100%); padding: 20px; } .choose b { font-size: 26px; } .choose span { font-weight: 400; color: var(--dim); }
 
 /* Card faces */
 .art { position: relative; aspect-ratio: 5 / 7; border-radius: 5%/3.6%; overflow: hidden; background: #efe8d6; color: #17130b; text-align: left; width: 100%; }
@@ -173,3 +174,5 @@ html[data-view=board] { overflow: hidden; }
 .enlarged > section { display: flex; gap: 24px; font-size: 21px; width: auto; max-width: 1040px; } .big-art { flex: none; width: min(42vw, calc((100dvh - 80px) * .714)); } .big-art .art-text { font-size: 19px; } .big-info { flex: 1; min-width: 300px; display: flex; flex-direction: column; gap: 14px; } .close-big { align-self: flex-end; min-height: 56px; padding: 8px 28px; background: var(--text); color: #0e1319; } .big-info ul { padding-left: 1.2em; font-weight: 700; } .other-face { border-top: 1px solid var(--line); padding-top: 10px; } .other-face h4 { margin: 0 0 6px; color: var(--dim); }
 @media (orientation: portrait) { .board > header { flex-wrap: wrap; } .enlarged > section { flex-direction: column; } .big-art { width: 50vw; } }
 @media (prefers-reduced-motion: no-preference) { .btile .art, .tile .art { transition: transform .15s; } }
+
+.sheet > footer { padding: 10px 14px calc(10px + env(safe-area-inset-bottom)); }

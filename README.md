@@ -81,18 +81,14 @@ The deck's link is saved with it on the phone. **Open deck in Moxfield** is in t
 
 ## Pairing
 
-1. On the phone, import a deck and tap **Create game**.
-2. Tap **Board: Synced** at the top (or **Open or copy the iPad board link** under your opening hand).
-3. Get the link to the iPad: scan the QR code with its camera, or copy the link and paste it (Universal Clipboard, Messages, AirDrop).
+The first time you open Boardcast on a device, it asks whether that device is your **Hand** or the **Board**. Start with either one, and scan the code it shows with the other device's Camera app.
 
-That link is **view only**, which is right for anyone else's screen. To play on your own iPad:
+- **Board first:** scan the iPad's code with your iPhone, then choose **Connect with table controls** for your own iPad, or **Connect view only**.
+- **Hand first:** scan the iPhone's code with your iPad. To tap and untap cards on the iPad, choose **Table controls → Enable table controls** before you scan.
 
-4. In the same panel, choose **Table controls → Enable table controls**.
-5. Scan the new code with your iPad. It replaces the view-only page.
+The board appears when you start a game on the phone. Both devices remember their role and connection for later games. To add another screen, tap **Board: Synced** at the top of the phone. **View only** is right for anyone else's screen.
 
-Both links work for later games. **Turn off table controls** cancels the second one, and **Make a new board link** cancels both.
-
-You can open the app on either device first. An iPad always starts as the board: it shows how to connect, and after the first time it goes straight back to its last board. To run the controller on an iPad instead, open the address with `/?controller` at the end; the game menu has a button to switch back.
+**Turn off table controls** cancels the table link, and **Make a new board link** cancels both. To choose again, use **Use this device as the board** in the phone's game menu, or open the address with `/?choose` at the end.
 
 ## Playing on the iPad
 
@@ -119,7 +115,7 @@ Don't use a Private Browsing tab on the phone: the game is stored in Safari and 
 - The phone keeps the private game in IndexedDB. `src/game/project.ts` builds the public board field by field, and `shared/snapshot.ts` makes the server reject anything with a missing or extra field.
 - A face-down card is sent with a fixed label and a random ID that changes whenever the card moves, so it can't be traced.
 - Link keys come after `#`, which browsers don't send in requests or referrers. The board key can only read. The table key can only ask for taps, untaps and counter changes, and is refused everywhere else. The phone's key can only write, and the room ID is derived from it, so someone with the board link can't take over the room after a restart.
-- The iPad stores only its board link, card positions under random IDs, and whether it's locked.
+- The code a board shows contains only a one-time secret: scanning it lets a phone offer that screen a board, and gives access to nothing. The iPad stores only its role, its board link, card positions under random IDs, and whether it's locked.
 - Rooms live in server memory for up to a day after last use. There is no database, analytics or request logging. A Moxfield import passes through the server without being stored or logged, and the iPad never gets the deck link, name or list. Card lookups go straight from the phone to Scryfall, and both devices load images from Scryfall.
 
 ## Browser tests

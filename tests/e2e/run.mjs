@@ -11,4 +11,4 @@ const run = async (file, i) => {
     p.on('exit', (code) => { console.log(`== ${file}\n${out}`); done(code); });
   });
 };
-process.exit((await Promise.all(['smoke.mjs', 'lan.mjs', 'table.mjs', 'moxfield.mjs', 'ipad-first.mjs'].map(run))).some(Boolean) ? 1 : 0);
+process.exit((await Promise.all(['smoke.mjs', 'lan.mjs', 'table.mjs', 'moxfield.mjs', 'pairing.mjs'].map(run))).some(Boolean) ? 1 : 0);

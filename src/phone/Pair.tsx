@@ -1,5 +1,5 @@
-import qrcode from 'qrcode-generator';
-import { useMemo, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
+import { LocalWarning, Qr } from '../ui/Qr.tsx';
 import { Sheet } from '../ui/Sheet.tsx';
 import type { SyncStatus } from './sync.ts';
 import { store, useStore } from './store.ts';
@@ -26,19 +26,39 @@ async function copy(text: string, field: HTMLInputElement | null): Promise<boole
   }
 }
 
-export function PairSheet({ onClose }: { onClose: () => void }) {
+/** Opened by scanning the code on a board. */
+export function JoinSheet({ secret, onClose }: { secret: string; onClose: () => void }) {
+  const [state, setState] = useState<'ask' | 'busy' | 'failed'>('ask');
+  const connect = async (table: boolean) => {
+    setState('busy');
+    if (!await store.joinBoard(secret, table)) return setState('failed');
+    store.toast(store.view.session.game ? 'Board connected' : 'Board connected. Now start a game here.');
+    onClose();
+  };
+  const busy = state === 'busy';
+  return (
+    <Sheet title="Connect this board?" onClose={onClose}>
+      <p>This phone is your hand. The screen you scanned will show your battlefield, never your hand or library.</p>
+      <button className="primary" disabled={busy} onClick={() => void connect(true)}>{busy ? 'Connecting…' : 'Connect with table controls'}</button>
+      <p className="hint">For your own iPad: tap, untap and change counters there.</p>
+      <button disabled={busy} onClick={() => void connect(false)}>Connect view only</button>
+      {state === 'failed' && <p className="panel warn" role="alert">The server couldn’t be reached. Check the connection and try again.</p>}
+    </Sheet>
+  );
+}
+
+export function PairSheet({ onClose, first = false }: { onClose: () => void; /** Right after choosing "Hand", before there is a game. */ first?: boolean }) {
   const { session, status } = useStore();
   const [which, setWhich] = useState<'view' | 'table'>(session.pairing?.table ? 'table' : 'view');
   const [replacing, setReplacing] = useState(false);
   const p = session.pairing;
   // Credentials sit after "#", which browsers never send to a server or in a referrer.
   const view = p ? `${location.origin}/board#${p.id}.${p.viewer}` : '';
-  const local = ['localhost', '127.0.0.1'].includes(location.hostname);
 
   return (
-    <Sheet title="iPad board" onClose={onClose}>
-      <p className={`status-line ${status}`}>{STATUS[status].long}</p>
-      {local && <p className="panel warn">You opened this as “{location.hostname}”, so the link only works on this computer. Open the LAN address the server printed instead.</p>}
+    <Sheet title={first ? 'Connect the board' : 'iPad board'} onClose={onClose} footer={first && <button className="primary wide" onClick={onClose}>Continue to my deck</button>}>
+      {session.game || status !== 'synced' ? <p className={`status-line ${status}`}>{STATUS[status].long}</p> : <p>Scan this with your iPad’s Camera app. Your battlefield appears there once you start a game.</p>}
+      <LocalWarning />
       {p ? (
         <>
           <div className="row">
@@ -73,15 +93,9 @@ export function PairSheet({ onClose }: { onClose: () => void }) {
 function LinkShare({ link, name, hint }: { link: string; name: 'board' | 'table'; hint: string }) {
   const [message, setMessage] = useState('');
   const field = useRef<HTMLInputElement>(null);
-  const qr = useMemo(() => {
-    const code = qrcode(0, 'M');
-    code.addData(link);
-    code.make();
-    return code.createDataURL(6, 12);
-  }, [link]);
   return (
     <div className="share">
-      <img className="qr" src={qr} alt={`QR code for the ${name} link`} />
+      <Qr text={link} alt={`QR code for the ${name} link`} />
       <div>
         <a className="button primary" href={link} target="_blank" rel="noreferrer">Open board</a>
         <button className="primary" onClick={async () => setMessage(await copy(link, field.current) ? `${name === 'board' ? 'Board' : 'Table'} link copied` : 'Press and hold the link below to copy it')}>Copy {name} link</button>

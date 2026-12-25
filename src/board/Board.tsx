@@ -1,8 +1,8 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import type { PublicCard, PublicSnapshot } from '../../shared/snapshot.ts';
-import { isTablet, linkHash, useAsController } from '../device.ts';
 import { CardArt, CardBack, RulesText } from '../ui/CardArt.tsx';
 import { keepAwake } from '../ui/wake.ts';
+import { Connect } from './Connect.tsx';
 import { Mat, membersOf, type MatControl } from './Mat.tsx';
 import { explain, sendAction, type Request } from './table.ts';
 import { parseLink, Poller, type BoardStatus, type BoardView } from './poll.ts';
@@ -71,7 +71,7 @@ export function Board() {
     return (
       <main className="notice">
         <h1>Waiting for the board</h1>
-        <p>{view.status === 'reconnecting' ? 'Reconnecting to the server…' : 'It appears here once the phone has a game running and is connected.'}</p>
+        <p>{view.status === 'reconnecting' ? 'Reconnecting to the server…' : 'It appears here once the phone has started a game.'}</p>
       </main>
     );
   }
@@ -190,27 +190,6 @@ export function Board() {
       )}
       {big && <Enlarged card={big} on={names.get(big.attachedTo)} attachments={s.battlefield.filter((c) => c.attachedTo === big.id).map(nameOf)} onClose={() => setEnlarged('')} />}
     </div>
-  );
-}
-
-/** Shown until this device has a working board link. */
-function Connect({ title }: { title: string }) {
-  const [text, setText] = useState('');
-  const hash = linkHash(text);
-  return (
-    <main className="notice connect">
-      <h1>{title}</h1>
-      <ol>
-        <li>On your iPhone, open <b>{location.origin}</b> and start a game.</li>
-        <li>There, tap <b>Board: Synced</b> at the top. To tap and untap cards from here, choose <b>Table controls</b>.</li>
-        <li>Scan the code on the iPhone with this device’s Camera app.</li>
-      </ol>
-      <label htmlFor="board-link">Or paste the link from the phone</label>
-      <input id="board-link" value={text} onChange={(e) => setText(e.target.value)} placeholder={`${location.origin}/board#…`} autoCapitalize="off" autoCorrect="off" spellCheck={false} />
-      {text.trim() && !hash && <p role="status">That isn’t a complete board link.</p>}
-      <button className="primary" disabled={!hash} onClick={() => { location.hash = hash; }}>Open board</button>
-      {isTablet() && <button onClick={useAsController}>Use this device for my hand instead</button>}
-    </main>
   );
 }
 

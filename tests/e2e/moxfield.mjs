@@ -23,6 +23,7 @@ const session = (phone) => phone.evaluate(() => new Promise((ok) => {
 }));
 const open = async (base) => {
   const ctx = await browser.newContext({ ...pw.devices['iPhone 13'], defaultBrowserType: undefined });
+  await ctx.addInitScript(() => { try { localStorage.setItem('boardcast-role', 'hand'); } catch { /* blank page */ } });
   ctx.setDefaultTimeout(12000);
   const phone = await ctx.newPage();
   await phone.goto(base);
