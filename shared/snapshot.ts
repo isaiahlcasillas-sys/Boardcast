@@ -58,6 +58,8 @@ export interface PublicSnapshot {
   graveyard: PublicCard[];
   exile: PublicCard[];
   reveals: { from: string; card: VisibleCard }[];
+  /** Only while the player keeps the top of their library revealed. */
+  libraryTop: VisibleCard | null;
   /** IDs of recent table actions this board already includes. */
   applied: string[];
 }
@@ -113,6 +115,7 @@ const snapshot = shape({
   commanderDamage: list(shape({ source: str(60), amount: int(0, 999) }), 20),
   battlefield: zone, pending: zone, command: zone, graveyard: zone, exile: zone,
   reveals: list(shape({ from: is('hand', 'library', 'exile', 'battlefield', 'play'), card: visible }), 100),
+  libraryTop: (v) => v === null || visible(v),
   applied: list(id, 50),
 });
 

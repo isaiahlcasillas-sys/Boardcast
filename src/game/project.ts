@@ -54,7 +54,8 @@ const REVEAL_FROM: Record<Zone, string> = {
   hand: 'hand', library: 'library', exile: 'exile', battlefield: 'battlefield', pending: 'play', command: 'play', graveyard: 'play',
 };
 
-export function project(g: Game, reveals: Reveal[], revision: number, grouped = true, applied: string[] = []): PublicSnapshot {
+export function project(g: Game, reveals: Reveal[], revision: number, grouped = true, applied: string[] = [], showTop = false): PublicSnapshot {
+  const top = showTop ? g.zones.library[0] : undefined;
   return {
     v: 1, revision, life: g.life, poison: g.poison, turn: g.turn, note: g.note.slice(0, LIMITS.note),
     handCount: g.zones.hand.length, libraryCount: g.zones.library.length,
@@ -71,6 +72,7 @@ export function project(g: Game, reveals: Reveal[], revision: number, grouped = 
       from: REVEAL_FROM[r.from],
       card: visible(g.defs[r.def], r.face, null, { entered: r.entered, members: [r.pub], attachedTo: '' }),
     })),
+    libraryTop: top ? visible(defOf(g, top), 0, null, { entered: 0, members: [g.cards[top].pub], attachedTo: '' }) : null,
     applied: applied.slice(-50),
   };
 }

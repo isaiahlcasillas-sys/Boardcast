@@ -109,8 +109,8 @@ button[aria-current=true] { border-color: var(--gold); color: var(--gold); box-s
 
 /* Phone on its side: cards on the left, a fixed control column on the right. */
 @media (orientation: landscape) and (max-height: 540px) {
-  html[data-view=phone] .game { display: grid; grid-template: "top nav" auto "reveal nav" auto "zone nav" minmax(0, 1fr) / minmax(0, 1fr) auto; }
-  .game > .topbar { grid-area: top; padding-top: calc(4px + env(safe-area-inset-top)); padding-bottom: 4px; } .game > .reveal-bar { grid-area: reveal; } .game > .zone { grid-area: zone; }
+  html[data-view=phone] .game { display: grid; grid-template: "top nav" auto "reveal nav" auto "peek nav" auto "zone nav" minmax(0, 1fr) / minmax(0, 1fr) auto; }
+  .game > .topbar { grid-area: top; padding-top: calc(4px + env(safe-area-inset-top)); padding-bottom: 4px; } .game > .reveal-bar { grid-area: reveal; } .game > .top-card { grid-area: peek; } .game > .zone { grid-area: zone; }
   .topbar button { min-height: 44px; } .zone { padding: 4px 10px; } .zone-head { min-height: 44px; margin-bottom: 4px; } .zone-head button { min-height: 44px; }
   .game > .controls, .game > .pickbar { grid-area: nav; border-top: 0; border-left: 1px solid var(--line); padding: 6px; padding-bottom: calc(6px + env(safe-area-inset-bottom)); }
   .controls:not(.opening) { display: flex; flex-direction: row-reverse; gap: 5px; }
@@ -135,6 +135,8 @@ html[data-view=board] { overflow: hidden; }
 .stat { color: var(--dim); font-size: 16px; white-space: nowrap; } .stat b { color: var(--text); font-size: 28px; font-weight: 800; } .life-stat b { font-size: 42px; line-height: 1; color: var(--gold); } .poison b { color: var(--green); } .stat.small { font-size: 14px; overflow: hidden; text-overflow: ellipsis; } .stat.small b { font-size: 20px; color: var(--red); }
 .board-note { flex: 1; min-width: 0; font-weight: 700; line-height: 1.2; max-height: 2.4em; overflow: hidden; }
 .board-status { font-weight: 700; font-size: 15px; padding: 5px 10px; border-radius: 8px; text-align: center; } .board-status.live { color: var(--green); } .board-status.quiet { color: var(--dim); } .board-status.bad { background: var(--red); color: #2a0500; }
+/* iPadOS puts its own close button over the top left corner. */
+:fullscreen .board > header { padding-left: 76px; }
 .pile { flex-direction: column; min-width: 130px; max-width: 160px; padding: 4px 10px; min-height: 54px; } .pile b { font-size: 20px; } .pile small { font-weight: 400; color: var(--dim); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .board .alert { background: var(--gold); color: #1c1300; }
 .table { flex: 1; display: flex; min-height: 0; } .table aside { width: 23%; min-width: 210px; display: flex; flex-direction: column; border-right: 1px solid var(--line); } .table aside.slim { width: 170px; min-width: 0; } .table main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .table aside section { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 8px 10px; } .table h2, .reveal-panel h2, .modal h2 { font-size: 19px; }
@@ -144,7 +146,9 @@ html[data-view=board] { overflow: hidden; }
 .btile { width: var(--w); height: calc(var(--w) * 1.67); flex: none; position: relative; }
 .bmain { width: 100%; height: 100%; padding: 0; background: none; border: 0; border-radius: 10px; display: flex; flex-direction: column; justify-content: flex-start; }
 .bmain[aria-pressed=true] { background: none; color: inherit; }
-.read { position: absolute; left: 0; top: calc(var(--w) * .27); min-width: 44px; min-height: 44px; padding: 4px 7px; font-size: 14px; border-radius: 8px 0 12px 0; background: #06090ce0; border: 1px solid #7e8ea1; }
+/* Over the picture, clear of the printed name, cost and rules. A tapped card is turned, so its name runs down the right side. */
+.read { position: absolute; right: 0; top: calc(var(--w) * .27 + var(--w) * .19); min-width: 44px; min-height: 44px; padding: 4px 7px; font-size: 14px; border-radius: 12px 0 0 12px; background: #06090ccc; border: 1px solid #7e8ea1; border-right: 0; }
+.btile.plain .read { top: calc(var(--w) * 1.05); } .btile.tapped .read { right: calc(var(--w) * .16); top: calc(var(--w) * .63); border-radius: 12px; border: 1px solid #7e8ea1; }
 .btile.picked .art { box-shadow: 0 0 0 5px var(--blue); } .badges .chosen { background: var(--blue); color: #001a28; }
 .btile.busy .art { opacity: .6; } .badges .sending { background: var(--text); color: #0e1319; }
 .btitle { height: calc(var(--w) * .27); width: 100%; display: flex; align-items: center; justify-content: center; gap: 4px; font-size: clamp(12px, calc(var(--w) * .112), 25px); font-weight: 800; line-height: 1.05; overflow: hidden; overflow-wrap: anywhere; } .btitle em { font-style: normal; color: var(--gold); font-size: 1.3em; }
@@ -176,3 +180,8 @@ html[data-view=board] { overflow: hidden; }
 @media (prefers-reduced-motion: no-preference) { .btile .art, .tile .art { transition: transform .15s; } }
 
 .sheet > footer { padding: 10px 14px calc(10px + env(safe-area-inset-bottom)); }
+
+.options.three { grid-template-columns: repeat(3, 1fr); }
+.top-card { display: flex; justify-content: space-between; gap: 10px; border-radius: 0; border-width: 0 0 1px; padding: 6px 14px; min-height: 44px; text-align: left; } .top-card span { font-weight: 400; color: var(--dim); font-size: 14px; }
+.sift .results li { flex-direction: column; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 10px; } .sift li.away { border-color: var(--gold); } .sift-card span { display: block; color: var(--dim); font-size: 14px; } .sift-card .pip { display: inline-grid; color: #17130b; } .sift-card p { white-space: pre-line; font-size: 14px; }
+.sift .row > .short { flex: 0 0 48px; } .dig { display: grid; gap: 10px; align-content: start; } .found { border-color: var(--green); } .found p { white-space: pre-line; } .library-top { border-top: 1px solid var(--line); }

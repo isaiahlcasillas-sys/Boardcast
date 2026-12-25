@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import {
-  addCounters, attach, cast, createCopies, faceOf, isLand, isPermanent, move, reorderTop, setFaceDown, setNote, setTapped,
+  addCounters, attach, cast, createCopies, faceOf, isLand, isPermanent, move, reorderBottom, reorderTop, setFaceDown, setNote, setTapped,
   shuffleLibrary, taxFor, transform, usualZone, zoneOf,
 } from '../game/engine.ts';
 import { displayName } from '../game/project.ts';
@@ -33,8 +33,8 @@ const placeLabel = (from: Zone, label: string, to: Zone) => {
  * Every action for one card, a pile, or a selection. `order` is the rearranged top of the
  * library, committed together with the move so that a single undo restores both.
  */
-export function CardSheet({ iids: all, pile = false, order, onClose, onDone }: {
-  iids: string[]; pile?: boolean; order?: string[]; onClose: () => void; onDone: (moved?: boolean, shuffled?: boolean) => void;
+export function CardSheet({ iids: all, pile = false, order, fromBottom = false, onClose, onDone }: {
+  iids: string[]; pile?: boolean; order?: string[]; fromBottom?: boolean; onClose: () => void; onDone: (moved?: boolean, shuffled?: boolean) => void;
 }) {
   const { session } = useStore();
   const g = session.game!;
@@ -62,7 +62,7 @@ export function CardSheet({ iids: all, pile = false, order, onClose, onDone }: {
 
   const commit = (a: Action) => {
     store.act(a.verb, (d) => {
-      if (order) reorderTop(d, order);
+      if (order) (fromBottom ? reorderBottom : reorderTop)(d, order);
       a.run(d, iids);
       if (thenShuffle) shuffleLibrary(d);
     });

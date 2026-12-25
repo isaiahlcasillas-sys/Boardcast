@@ -105,6 +105,8 @@ Don't use a Private Browsing tab on the phone: the game is stored in Safari and 
 
 - **Undo** covers every game action, up to 80 steps. It doesn't bring back a reveal you ended, and it can't make the table forget what it saw. A quick burst of life taps counts as one step.
 - **Search** never shuffles by itself. Close with **Shuffle and close**, or turn on **Then shuffle library** before moving a card.
+- **Library tools:** tap **Library** on the phone to draw, scry, surveil, look, mill, reveal or move cards from the top or bottom. **Cascade / Discover** and **Card of a type** reveal cards on the iPad until one fits; nothing moves until you choose where they go. **Keep top card visible** shows the top card to only you, or to everyone.
+- **Full screen:** the iPad's bottom bar has a **Full screen** button where the browser supports it.
 - **Ordering:** cards selected for the library go in the order you tap them, with number 1 nearest the top.
 - **Commander tax** goes up when you cast from the command zone. Fix a miscount by tapping your life total.
 - **Eriette:** use **+ Token → Opponent's card I control** to show a permanent you took, then attach your Aura to it. Or leave a public note such as "on Alex's Sol Ring".

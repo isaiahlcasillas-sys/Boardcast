@@ -29,6 +29,8 @@ export interface Session {
   history: { label: string; game: Game }[];
   /** Outside the undo history, so that undo can never put a dismissed card back on the iPad. */
   reveals: Reveal[];
+  /** Who always sees the top card of the library. Outside the undo history, like reveals. */
+  topCard: '' | 'me' | 'all';
   revision: number;
   pairing: Pairing | null;
   grouped: boolean;
@@ -48,7 +50,7 @@ export interface View {
 }
 
 export const emptySession = (): Session => ({
-  v: 1, deckText: '', deck: [], source: { name: '', moxfield: '' }, linkText: '', linkProblem: '', game: null, history: [], reveals: [], revision: 0, pairing: null, grouped: true, applied: [],
+  v: 1, deckText: '', deck: [], source: { name: '', moxfield: '' }, linkText: '', linkProblem: '', game: null, history: [], reveals: [], topCard: '', revision: 0, pairing: null, grouped: true, applied: [],
 });
 
 export class Store {
@@ -138,7 +140,7 @@ export class Store {
   snapshot(): PublicSnapshot | null {
     const s = this.view.session;
     if (!s.game) return null;
-    if (this.cached?.session !== s) this.cached = { session: s, snapshot: project(s.game, s.reveals, s.revision, s.grouped, s.applied) };
+    if (this.cached?.session !== s) this.cached = { session: s, snapshot: project(s.game, s.reveals, s.revision, s.grouped, s.applied, s.topCard === 'all') };
     return this.cached.snapshot;
   }
 
@@ -188,11 +190,11 @@ export class Store {
 
   /** Starting again with the same deck keeps its source. */
   newGame(deck: DeckEntry[], source: DeckSource = this.view.session.source) {
-    this.publish({ deck, source, linkText: '', linkProblem: '', game: createGame(deck), history: [], reveals: [] });
+    this.publish({ deck, source, linkText: '', linkProblem: '', game: createGame(deck), history: [], reveals: [], topCard: '' });
     this.inbox.kick();
   }
   /** Back to deck setup. The pairing survives, so the iPad's link keeps working for the next game. */
-  leaveGame() { this.set({ game: null, history: [], reveals: [] }); }
+  leaveGame() { this.set({ game: null, history: [], reveals: [], topCard: '' }); }
   async newBoardLink() {
     const old = this.view.session.pairing;
     this.set({ pairing: null });
@@ -200,14 +202,18 @@ export class Store {
     this.sync.kick();
   }
 
-  reveal(iids: string[]) {
+  /** Returns the IDs of the new reveals, for ending just those. */
+  reveal(iids: string[]): string[] {
     const { game, reveals } = this.view.session;
-    if (!game) return;
-    this.publish({ reveals: [...reveals, ...iids.map((i) => newReveal(game, i, zoneOf(game, i), newId()))] });
+    if (!game) return [];
+    const added = iids.map((i) => newReveal(game, i, zoneOf(game, i), newId()));
+    this.publish({ reveals: [...reveals, ...added] });
+    return added.map((r) => r.pub);
   }
-  endReveal(pub?: string) {
-    this.publish({ reveals: pub ? this.view.session.reveals.filter((r) => r.pub !== pub) : [] });
+  endReveal(pubs?: string[]) {
+    this.publish({ reveals: pubs ? this.view.session.reveals.filter((r) => !pubs.includes(r.pub)) : [] });
   }
+  setTopCard(topCard: Session['topCard']) { this.publish({ topCard }); }
   setGrouped(grouped: boolean) { this.publish({ grouped }); }
 
   /** Swap text-only cards for real data, in the game, its undo history, and the saved deck. */

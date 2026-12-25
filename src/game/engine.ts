@@ -94,6 +94,49 @@ export function reorderTop(g: Game, order: string[]) {
   g.zones.library = [...set, ...g.zones.library.filter((iid) => !set.has(iid))];
 }
 
+/** The same for the bottom: the last card given ends up at the very bottom. */
+export function reorderBottom(g: Game, order: string[]) {
+  const set = new Set(order.filter((iid) => g.zones.library.includes(iid)));
+  g.zones.library = [...g.zones.library.filter((iid) => !set.has(iid)), ...set];
+}
+/** Scry and surveil: some cards stay on top in this order, the others leave together. */
+export function sift(g: Game, top: string[], away: string[], to: 'bottom' | 'graveyard') {
+  move(g, away, to === 'bottom' ? { zone: 'library', at: 'bottom' } : { zone: 'graveyard' });
+  reorderTop(g, top);
+}
+
+/** A split card has both halves' types. A creature with an adventure or similar is only the creature. */
+export function libraryType(def: CardDef): string {
+  const line = def.faces[0].typeLine;
+  const [front, back] = line.split(' // ');
+  const spell = /\b(Instant|Sorcery)\b/;
+  return back && spell.test(back) && !spell.test(front) ? front : line;
+}
+/** Mana value of a card that isn't on the stack, so X is 0. */
+export function manaValue(def: CardDef): number {
+  const f = def.faces[0];
+  const cost = libraryType(def) === f.typeLine ? f.manaCost : f.manaCost.split(' // ')[0];
+  let total = 0;
+  for (const [, symbol] of cost.matchAll(/\{([^}]+)\}/g)) {
+    const n = /^\d+/.exec(symbol);
+    total += n ? Number(n[0]) : /^[XYZ]$/.test(symbol) ? 0 : 1;
+  }
+  return total;
+}
+/** Goes through the library from the top until a card matches. Changes nothing. */
+export function digUntil(g: Game, match: (def: CardDef) => boolean): { passed: string[]; hit: string } {
+  const at = g.zones.library.findIndex((iid) => match(defOf(g, iid)));
+  return at < 0 ? { passed: [...g.zones.library], hit: '' } : { passed: g.zones.library.slice(0, at), hit: g.zones.library[at] };
+}
+export type RestTo = Destination | 'shuffle' | 'stay';
+export function finishDig(g: Game, d: { hit: string; hitTo: Destination | 'cast' | 'rest'; passed: string[]; restTo: RestTo }, rng: Rng = randomInt) {
+  const rest = [...d.passed, ...(d.hit && d.hitTo === 'rest' ? [d.hit] : [])];
+  if (d.hit && d.hitTo === 'cast') cast(g, [d.hit]);
+  else if (d.hit && d.hitTo !== 'rest') move(g, [d.hit], d.hitTo as Destination);
+  if (d.restTo === 'shuffle') shuffleLibrary(g, rng);
+  else if (d.restTo !== 'stay') move(g, rest, d.restTo, rng);
+}
+
 /** Commander tax goes up on casting from the command zone, whatever happens to the spell afterwards. */
 export function cast(g: Game, iids: string[], opts: { face?: number; faceDown?: boolean } = {}) {
   for (const iid of iids) {

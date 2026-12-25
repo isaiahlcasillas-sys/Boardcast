@@ -249,7 +249,7 @@ try {
   const libBefore = (await session()).game.zones.library;
   await zones(/Library/);
   await tap('3 cards');
-  await tap('Look at top 3 privately');
+  await tap('Look at top 3');
   const rows = phone.getByRole('dialog').locator('li');
   assert.equal(await rows.count(), 3);
   await rows.nth(2).getByRole('button', { name: /up$/ }).tap();
@@ -264,6 +264,80 @@ try {
   await phone.waitForTimeout(100);
   assert.deepEqual((await session()).game.zones.library, libBefore);
   step('look at top 3, reorder, and bottom one, undone in one step');
+
+  // --- The other library tools
+  const keepLib = (await session()).game;
+  const lib = () => session().then((s) => s.game.zones.library);
+  await zones(/Library/);
+  await phone.screenshot({ path: `${SHOTS}/phone-library.png` });
+  await bigEnough('library sheet');
+  await tap('3 cards');
+  await tap('Scry 3');
+  await sheet.locator('li').nth(0).getByRole('button', { name: /on the bottom$/ }).tap();
+  await sheet.locator('li').nth(2).getByRole('button', { name: /up$/ }).tap();
+  await phone.screenshot({ path: `${SHOTS}/phone-scry.png` });
+  await tap('Finish: 2 top, 1 bottom');
+  const L = keepLib.zones.library;
+  assert.deepEqual(await lib(), [L[2], L[1], ...L.slice(3), L[0]]);
+  await undo();
+  await zones(/Library/);
+  await tap('2 cards');
+  await tap('Surveil 2');
+  await sheet.locator('li').nth(1).getByRole('button', { name: /in the graveyard$/ }).tap();
+  await tap('Finish: 1 top, 1 graveyard');
+  assert.equal((await session()).game.zones.graveyard.at(-1), L[1]);
+  await undo();
+  step('scry and surveil, each undone in one step');
+
+  await zones(/Library/);
+  await tap('From the bottom');
+  await tap('2 cards');
+  await tap('Move bottom 2 to…');
+  await tap('Exile, face-down');
+  assert.deepEqual((await session()).game.zones.exile.slice(-2), [L.at(-1), L.at(-2)]);
+  await undo();
+
+  await zones(/Library/);
+  await tap('Card of a type…');
+  await tap('Land');
+  await visible(board.locator('.reveal-panel'));
+  await phone.screenshot({ path: `${SHOTS}/phone-until.png` });
+  await sheet.getByRole('button', { name: 'Finish', exact: true }).tap();
+  await gone(board.locator('.reveal-panel'));
+  const dug = await session();
+  assert.equal(dug.game.defs[dug.game.cards[dug.game.zones.hand.at(-1)].def].name, 'Forest');
+  await undo();
+  await zones(/Library/);
+  await tap('Cascade / Discover…');
+  await tap('Cascade: nonland under 3');
+  await visible(board.locator('.reveal-panel'));
+  await tap('Cancel, put all back');
+  await gone(board.locator('.reveal-panel'));
+  assert.deepEqual(await lib(), L);
+  step('reveal until a type and cascade show on the iPad, and cancelling moves nothing');
+
+  await zones(/Library/);
+  await tap('Only me');
+  await tap('Close');
+  await visible(phone.locator('.top-card'));
+  await phone.waitForTimeout(800);
+  assert.equal(await board.locator('.library-top').count(), 0);
+  await zones(/Library/);
+  await tap('Everyone');
+  await visible(board.locator('.library-top .btile'));
+  await board.screenshot({ path: `${SHOTS}/ipad-library-top.png` });
+  await tap('Off');
+  await gone(board.locator('.library-top'));
+  await tap('Close');
+  step('the top card stays private or public as chosen');
+
+  // --- Full screen, and Read clear of the printed name
+  await board.getByRole('button', { name: 'Full screen', exact: true }).tap();
+  await visible(board.getByRole('button', { name: 'Exit full screen' }));
+  await board.screenshot({ path: `${SHOTS}/ipad-fullscreen.png` });
+  await board.getByRole('button', { name: 'Exit full screen' }).tap();
+  await visible(board.getByRole('button', { name: 'Full screen', exact: true }));
+  step('full screen on and off');
 
   // --- Tokens, attachments, notes
   await dock(/Battlefield/);

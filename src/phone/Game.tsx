@@ -4,7 +4,7 @@ import { displayName } from '../game/project.ts';
 import type { Zone } from '../game/types.ts';
 import { CardArt } from '../ui/CardArt.tsx';
 import { CardSheet } from './CardSheet.tsx';
-import { Look, Search } from './Library.tsx';
+import { Dig, Look, Search, Sift, startDig, type DigResult } from './Library.tsx';
 import { Opening } from './Opening.tsx';
 import { PairSheet, STATUS } from './Pair.tsx';
 import { LibrarySheet, LifeSheet, MenuSheet, TokenSheet } from './Sheets.tsx';
@@ -18,7 +18,7 @@ const EMPTY: Record<Tab, string> = {
   hand: 'Your hand is empty.', battlefield: 'Nothing on the battlefield yet.', pending: 'No spells waiting to resolve.',
   command: 'The command zone is empty.', graveyard: 'Your graveyard is empty.', exile: 'No exiled cards.',
 };
-type Overlay = { is: 'search' } | { is: 'look'; iids: string[] } | null;
+type Overlay = { is: 'search' } | { is: 'look'; iids: string[]; bottom: boolean } | { is: 'sift'; kind: 'scry' | 'surveil'; iids: string[] } | { is: 'dig'; dig: DigResult } | null;
 type Open = { is: 'cards'; iids: string[]; pile: boolean } | { is: 'library' | 'token' | 'life' | 'menu' | 'pair' } | null;
 
 export function Game() {
@@ -52,7 +52,9 @@ export function Game() {
           : open.is === 'token' ? <TokenSheet onClose={close} />
             : (
               <LibrarySheet onClose={close} onSearch={() => { close(); setOverlay({ is: 'search' }); }}
-                onLook={(n) => { close(); setOverlay({ is: 'look', iids: g.zones.library.slice(0, n) }); }} />
+                onLook={(n, bottom) => { close(); setOverlay({ is: 'look', bottom, iids: bottom ? g.zones.library.slice(-n) : g.zones.library.slice(0, n) }); }}
+                onSift={(kind, n) => { close(); setOverlay({ is: 'sift', kind, iids: g.zones.library.slice(0, n) }); }}
+                onDig={(spec) => { close(); setOverlay({ is: 'dig', dig: startDig(g, spec) }); }} />
             )
   );
 
@@ -77,6 +79,11 @@ export function Game() {
           <span><b>Everyone can see:</b> {session.reveals.map((r) => g.defs[r.def].faces[r.face].name).join(', ')}</span>
           <button onClick={() => store.endReveal()}>End reveal</button>
         </div>
+      )}
+      {session.topCard && g.zones.library.length > 0 && (
+        <button className="top-card" onClick={() => setOpen({ is: 'cards', iids: [g.zones.library[0]], pile: false })}>
+          <span>Top of library{session.topCard === 'all' ? ', everyone sees it' : ', only you see it'}</span><b>{displayName(g, g.zones.library[0])}</b>
+        </button>
       )}
       <main className="zone" key={tab}>
         <div className="zone-head">
@@ -138,7 +145,9 @@ export function Game() {
         </div>
       )}
       {overlay?.is === 'search' && <Search onClose={() => setOverlay(null)} />}
-      {overlay?.is === 'look' && <Look iids={overlay.iids} onClose={() => setOverlay(null)} />}
+      {overlay?.is === 'look' && <Look iids={overlay.iids} bottom={overlay.bottom} onClose={() => setOverlay(null)} />}
+      {overlay?.is === 'sift' && <Sift iids={overlay.iids} kind={overlay.kind} onClose={() => setOverlay(null)} />}
+      {overlay?.is === 'dig' && <Dig dig={overlay.dig} onClose={() => setOverlay(null)} />}
       {sheets}
     </div>
   );

@@ -1,32 +1,109 @@
 import { moxfieldUrl } from '../../shared/moxfield.ts';
 import { switchTo } from '../device.ts';
 import { useState } from 'react';
-import { createTokens, defOf, draw, mill, shuffleLibrary, TOKEN_PRESETS } from '../game/engine.ts';
+import { createTokens, defOf, manaValue, move, shuffleLibrary, TOKEN_PRESETS } from '../game/engine.ts';
 import { lookup } from '../game/scryfall.ts';
 import type { CardDef, Destination } from '../game/types.ts';
 import { Sheet, Stepper, Toggle } from '../ui/Sheet.tsx';
+import { cascade, discover, untilType, type DigSpec } from './Library.tsx';
 import { store, useStore } from './store.ts';
 
-export function LibrarySheet({ onClose, onSearch, onLook }: { onClose: () => void; onSearch: () => void; onLook: (n: number) => void }) {
+const MOVE_TO: [string, Destination][] = [
+  ['Hand', { zone: 'hand' }], ['Graveyard', { zone: 'graveyard' }], ['Exile', { zone: 'exile' }], ['Exile, face-down', { zone: 'exile', faceDown: true }],
+  ['Battlefield', { zone: 'battlefield' }], ['Battlefield, tapped', { zone: 'battlefield', tapped: true }], ['Battlefield, face-down', { zone: 'battlefield', faceDown: true }],
+  ['Top of library', { zone: 'library', at: 'top' }], ['Bottom of library', { zone: 'library', at: 'bottom' }], ['Bottom, random order', { zone: 'library', at: 'bottom-random' }],
+];
+const UNTIL = ['Land', 'Basic land', 'Nonland', 'Creature', 'Artifact', 'Enchantment', 'Instant or sorcery', 'Planeswalker', 'Permanent'];
+
+export function LibrarySheet({ onClose, onSearch, onLook, onSift, onDig }: {
+  onClose: () => void; onSearch: () => void; onLook: (n: number, bottom: boolean) => void; onSift: (kind: 'scry' | 'surveil', n: number) => void; onDig: (spec: DigSpec) => void;
+}) {
   const { session } = useStore();
-  const size = session.game!.zones.library.length;
+  const g = session.game!;
+  const { library, pending } = g.zones;
+  const size = library.length;
   const [n, setN] = useState(1);
+  const [bottom, setBottom] = useState(false);
+  const [panel, setPanel] = useState<'move' | 'cascade' | 'until' | null>(null);
+  const [value, setValue] = useState(() => { const spell = pending.at(-1); return spell ? manaValue(defOf(g, spell)) : 3; });
+  const [type, setType] = useState('');
   const many = Math.min(n, size);
   const cards = many === 1 ? '1 card' : `${many} cards`;
-  const top = (label: string, dest: Destination) => { store.act(label, (d) => mill(d, many, dest)); store.toast(`${label[0].toUpperCase()}${label.slice(1)}`); onClose(); };
+  const end = bottom ? 'bottom' : 'top';
+  /** From the bottom, the bottommost card goes first. */
+  const chosen = bottom ? library.slice(size - many).reverse() : library.slice(0, many);
+  const send = (label: string, dest: Destination) => {
+    // Staying in the library, they keep their order.
+    const iids = dest.zone === 'library' ? library.filter((i) => chosen.includes(i)) : chosen;
+    store.act(label, (d) => move(d, iids, dest));
+    store.toast(`${label[0].toUpperCase()}${label.slice(1)}`);
+    onClose();
+  };
+  const unknown = library.filter((i) => defOf(g, i).textOnly).length;
+  const warning = unknown > 0 && <p className="panel warn">{unknown} text {unknown === 1 ? 'card has' : 'cards have'} no type or cost, so {unknown === 1 ? 'it' : 'they'} will be passed over. You can fetch card data from the game menu first.</p>;
+
+  if (panel === 'move') {
+    return (
+      <Sheet title={`Move ${end} ${cards} to…`} onClose={onClose}>
+        <p className="hint">Without looking at {many === 1 ? 'it' : 'them'} first.</p>
+        <div className="options">{MOVE_TO.filter(([, d]) => !(d.zone === 'library' && d.at === end)).map(([label, dest]) => (
+          <button key={label} onClick={() => send(`move ${end} ${cards} to ${label.toLowerCase()}`, dest)}>{label}</button>
+        ))}</div>
+        <button onClick={() => setPanel(null)}>Back</button>
+      </Sheet>
+    );
+  }
+  if (panel === 'cascade') {
+    return (
+      <Sheet title="Cascade or discover" onClose={onClose}>
+        <Stepper label="Mana value" value={value} max={99} onChange={setValue} />
+        {warning}
+        <button className="primary" onClick={() => onDig(cascade(value))}>Cascade: nonland under {value}</button>
+        <button className="primary" onClick={() => onDig(discover(value))}>Discover {value}: nonland {value} or less</button>
+        <p className="hint">For cascade, use the mana value of the spell you cast. Cards are revealed on the iPad until one fits.</p>
+        <button onClick={() => setPanel(null)}>Back</button>
+      </Sheet>
+    );
+  }
+  if (panel === 'until') {
+    return (
+      <Sheet title="Reveal until…" onClose={onClose}>
+        {warning}
+        <div className="options">{UNTIL.map((t) => <button key={t} onClick={() => onDig(untilType(t))}>{t}</button>)}</div>
+        <div className="row">
+          <input aria-label="Other type" placeholder="Other type, like Goblin" value={type} maxLength={30} autoCorrect="off" onChange={(e) => setType(e.target.value)} />
+          <button disabled={!type.trim()} onClick={() => onDig(untilType(type.trim()))}>Reveal</button>
+        </div>
+        <button onClick={() => setPanel(null)}>Back</button>
+      </Sheet>
+    );
+  }
   return (
     <Sheet title={`Library, ${size} cards`} onClose={onClose}>
+      <div className="row"><button aria-pressed={!bottom} onClick={() => setBottom(false)}>From the top</button><button aria-pressed={bottom} onClick={() => setBottom(true)}>From the bottom</button></div>
       <Stepper label="Number of cards" value={many} min={1} max={Math.max(1, size)} onChange={setN} />
       <div className="options presets">{[1, 2, 3, 4, 5, 7, 10].map((x) => <button key={x} aria-label={`${x} cards`} aria-pressed={many === x} onClick={() => setN(x)}>{x}</button>)}</div>
-      <button className="primary" disabled={!size} onClick={() => { store.act(`draw ${cards}`, (d) => draw(d, many)); store.toast(`Drew ${cards}`); onClose(); }}>Draw {cards}</button>
-      <button disabled={!size} onClick={() => onLook(many)}>Look at top {many} privately</button>
-      <button disabled={!size} onClick={() => top(`mill ${cards}`, { zone: 'graveyard' })}>Mill {cards}</button>
-      <button disabled={!size} onClick={() => top(`exile top ${cards}`, { zone: 'exile' })}>Exile top {many} face-up</button>
-      <button disabled={!size} onClick={() => top(`exile top ${cards} face-down`, { zone: 'exile', faceDown: true })}>Exile top {many} face-down</button>
-      <button disabled={!size} onClick={() => { store.reveal(session.game!.zones.library.slice(0, many)); onClose(); }}>Reveal top {many} on iPad</button>
+      <button className="primary" disabled={!size} onClick={() => { store.act(`draw ${cards}${bottom ? ' from the bottom' : ''}`, (d) => move(d, chosen, { zone: 'hand' })); store.toast(`Drew ${cards}`); onClose(); }}>Draw {cards}{bottom && ' from the bottom'}</button>
+      <div className="options">
+        {!bottom && <button disabled={!size} onClick={() => onSift('scry', many)}>Scry {many}</button>}
+        {!bottom && <button disabled={!size} onClick={() => onSift('surveil', many)}>Surveil {many}</button>}
+        <button disabled={!size} onClick={() => onLook(many, bottom)}>Look at {end} {many}</button>
+        <button disabled={!size} onClick={() => send(`mill ${cards}${bottom ? ' from the bottom' : ''}`, { zone: 'graveyard' })}>Mill {many}</button>
+        <button disabled={!size} onClick={() => { store.reveal(chosen); onClose(); }}>Reveal {end} {many} on iPad</button>
+        <button disabled={!size} onClick={() => setPanel('move')}>Move {end} {many} to…</button>
+      </div>
+      <h3>Reveal until</h3>
+      <div className="options">
+        <button disabled={!size} onClick={() => setPanel('cascade')}>Cascade / Discover…</button>
+        <button disabled={!size} onClick={() => setPanel('until')}>Card of a type…</button>
+      </div>
+      <h3>Keep top card visible</h3>
+      <div className="options three">{([['', 'Off'], ['me', 'Only me'], ['all', 'Everyone']] as const).map(([v, label]) => <button key={v} aria-pressed={session.topCard === v} onClick={() => store.setTopCard(v)}>{label}</button>)}</div>
       <h3>Whole library</h3>
-      <button onClick={onSearch}>Search library</button>
-      <button onClick={() => { store.act('shuffle library', (d) => shuffleLibrary(d)); store.toast('Library shuffled'); onClose(); }}>Shuffle</button>
+      <div className="options">
+        <button onClick={onSearch}>Search library</button>
+        <button onClick={() => { store.act('shuffle library', (d) => shuffleLibrary(d)); store.toast('Library shuffled'); onClose(); }}>Shuffle</button>
+      </div>
     </Sheet>
   );
 }

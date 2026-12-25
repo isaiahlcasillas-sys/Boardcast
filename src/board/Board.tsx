@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperti
 import type { PublicCard, PublicSnapshot } from '../../shared/snapshot.ts';
 import { forgetBoard, isHand, switchTo } from '../device.ts';
 import { CardArt, CardBack, RulesText } from '../ui/CardArt.tsx';
+import { useFullscreen } from '../ui/fullscreen.ts';
 import { keepAwake } from '../ui/wake.ts';
 import { Connect } from './Connect.tsx';
 import { Mat, membersOf, type MatControl } from './Mat.tsx';
@@ -13,7 +14,7 @@ const NEW_MS = 3000;
 /** The phone checks in every five seconds while it is awake. */
 const PHONE_AWAKE_MS = 9000;
 const nameOf = (c: PublicCard) => (c.hidden ? c.label : c.name);
-const everyCard = (s: PublicSnapshot) => [...s.battlefield, ...s.pending, ...s.command, ...s.graveyard, ...s.exile, ...s.reveals.map((r) => r.card)];
+const everyCard = (s: PublicSnapshot) => [...s.battlefield, ...s.pending, ...s.command, ...s.graveyard, ...s.exile, ...s.reveals.map((r) => r.card), ...(s.libraryTop ? [s.libraryTop] : [])];
 
 export function Board() {
   const link = useMemo(() => parseLink(location.hash), []);
@@ -158,13 +159,14 @@ export function Board() {
         ))}
       </header>
       <div className="table">
-        <aside className={s.pending.length || s.command.length ? '' : 'slim'}>
+        <aside className={s.pending.length || s.command.length || s.libraryTop ? '' : 'slim'}>
           {s.pending.length > 0 && <section className="pending"><h2>Pending {s.pending.length > 1 ? `spells (${s.pending.length})` : 'spell'}</h2><Fit items={s.pending} max={210}>{tile}</Fit></section>}
           <section className="command">
             <h2>{s.commanders.length > 1 ? 'Commanders' : 'Commander'}</h2>
             {s.commanders.map((c, i) => <p key={i} className="tax"><b>{c.name}</b><span>{[whereIs(s, c.name), `Next cast +${c.tax}`].filter(Boolean).join(' · ')}</span></p>)}
             {s.command.length > 0 && <Fit items={s.command} max={210}>{tile}</Fit>}
           </section>
+          {s.libraryTop && <section className="library-top"><h2>Top of library</h2><Fit items={[s.libraryTop]} max={210}>{tile}</Fit></section>}
         </aside>
         <main>
           <Mat key={link.id} room={link.id} cards={battlefield} arranging={mode === 'layout'} control={mat}>
@@ -294,7 +296,7 @@ function Tile({ card: c, fresh, on, attached, onOpen, onRead, picked, busy = fal
   const name = nameOf(c);
   const count = c.hidden ? 1 : c.count;
   return (
-    <div className={`btile ${c.tapped ? 'tapped' : ''} ${fresh ? 'fresh' : ''} ${picked ? 'picked' : ''} ${busy ? 'busy' : ''} ${!c.hidden && c.tag === 'commander' ? 'commander' : ''}`} data-card={name} data-tapped={c.tapped}>
+    <div className={`btile ${!c.hidden && !c.image ? 'plain' : ''} ${c.tapped ? 'tapped' : ''} ${fresh ? 'fresh' : ''} ${picked ? 'picked' : ''} ${busy ? 'busy' : ''} ${!c.hidden && c.tag === 'commander' ? 'commander' : ''}`} data-card={name} data-tapped={c.tapped}>
       <button className="bmain" onClick={still ? undefined : onOpen} tabIndex={still ? -1 : undefined} aria-pressed={picked === undefined ? undefined : picked > 0}
         aria-label={`${hint ? `${hint}${count > 1 ? ' 1' : ''} ` : ''}${name}${count > 1 ? ` ×${count}` : ''}${c.tapped ? ', tapped' : ''}`}>
         <span className="btitle">{name}{count > 1 && <em>×{count}</em>}</span>
@@ -329,6 +331,8 @@ function Bar({ mode, canControl, locked, off, asleep, selected, count, onMode, o
   const counter = chosen && names.includes(chosen) ? chosen : usual;
   useEffect(() => { if (!count) setChosen(''); }, [count]);
   const layout = <button onClick={() => onMode('layout')}>Layout</button>;
+  const full = useFullscreen();
+  const fullscreen = full.possible && <button onClick={() => void full.toggle()}>{full.on ? 'Exit full screen' : 'Full screen'}</button>;
 
   if (mode === 'layout') {
     return (
@@ -338,8 +342,8 @@ function Bar({ mode, canControl, locked, off, asleep, selected, count, onMode, o
       </nav>
     );
   }
-  if (!canControl) return <nav className="bar" aria-label="Table"><p>{off ? 'Table controls are off. Scan a new code from the phone to turn them on.' : 'View only. Touch a card to read it.'}</p>{layout}</nav>;
-  if (locked) return <nav className="bar locked" aria-label="Table"><p><b>Board locked.</b> Touch a card to read it.</p><HoldButton onHeld={() => onLock(false)}>Hold to unlock</HoldButton></nav>;
+  if (!canControl) return <nav className="bar" aria-label="Table"><p>{off ? 'Table controls are off. Scan a new code from the phone to turn them on.' : 'View only. Touch a card to read it.'}</p>{layout}{fullscreen}</nav>;
+  if (locked) return <nav className="bar locked" aria-label="Table"><p><b>Board locked.</b> Touch a card to read it.</p>{fullscreen}<HoldButton onHeld={() => onLock(false)}>Hold to unlock</HoldButton></nav>;
   if (mode === 'select') {
     return (
       <nav className="bar" aria-label="Selection">
@@ -363,6 +367,7 @@ function Bar({ mode, canControl, locked, off, asleep, selected, count, onMode, o
       <button onClick={onUntapAll}>Untap all</button>
       {layout}
       <p className={asleep ? 'asleep' : ''} role="status">{asleep ? 'Phone asleep. Wake it to use the controls.' : 'Touch a card to tap or untap it.'}</p>
+      {fullscreen}
       <button className="lock" onClick={() => onLock(true)}>Lock board</button>
     </nav>
   );
